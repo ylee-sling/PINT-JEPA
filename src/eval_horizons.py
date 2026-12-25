@@ -1,13 +1,13 @@
 """Extended deterministic rollout evaluation at the PINT-JEPA horizons (preprint Table 3): K_eval = 1, 7, 30, 90 (, 365) days.
 
-The frozen upstream is rolled out recursively to max(K_eval) days from test inits that leave room for the whole rollout
-inside the test split.  Every lead is decoded frame-wise with the upstream's lightweight decoder -- the one decoder without
+The frozen upstream is rolled out recursively to max(K_eval) days from inits of the evaluation split (test years, or the
+validation years with --set eval_split=val) that leave room for the whole rollout inside that split.  Every lead is decoded frame-wise with the upstream's lightweight decoder -- the one decoder without
 a lead-time input, hence defined at any lead -- and scored against the training climatology and persistence.
 Where a matched D0 checkpoint exists it is scored too, up to the training horizon k_hor (its lead embedding ends there).
 
 Leads beyond k_hor are pure extrapolation of the recursive predictor: the model was trained on k_hor-day rollouts only.
 
-Outputs (WORK/seed{S}/results/):  horizons.json (scores at K_eval and full per-lead curves),  horizons.md (table).
+Outputs (WORK/seed{S}/results/, or results_val/):  horizons.json (scores at K_eval and full per-lead curves),  horizons.md (table).
 Usage: python src/eval_horizons.py [--k_eval 1 7 30 90 365] [--stride 7]  + common flags
 """
 import os, json, warnings
@@ -29,9 +29,9 @@ def main(k_eval=None, stride=7, verbose=True):
     k_eval = sorted(set(int(k) for k in (k_eval or C.k_eval)))
     Kmax, d = k_eval[-1], C.device
     prep = Prep(); phys_cpu = Physics(prep, "cpu"); dd = DeviceData(prep, d)
-    a, b = prep.stats["splits"]["test"]
+    a, b = prep.stats["splits"][C.eval_split]
     t0s = np.arange(a + C.l_ctx - 1, b - Kmax, stride)
-    assert len(t0s) > 0, f"the test split ({b - a} days) is too short for a {Kmax}-day rollout after a {C.l_ctx}-day context"
+    assert len(t0s) > 0, f"the {C.split_label} split ({b - a} days) is too short for a {Kmax}-day rollout after a {C.l_ctx}-day context"
     up = load_upstream()
     d0, norm = None, None
     f_d0, f_norm = os.path.join(C.dir_runs, "d0", "model.pt"), os.path.join(C.dir_frozen, "latent_norm.npz")
@@ -86,7 +86,7 @@ def main(k_eval=None, stride=7, verbose=True):
             print(f"   horizons: {s}/{len(t0s)}", flush=True)
 
     r = lambda x, nd=4: None if not np.isfinite(x) else round(float(x), nd)
-    out = dict(k_eval=k_eval, k_train=C.k_hor, n_forecasts=int(len(t0s)), init_stride_days=stride, test_split=[int(a), int(b)], tier=prep.stats["tier"],
+    out = dict(k_eval=k_eval, k_train=C.k_hor, n_forecasts=int(len(t0s)), init_stride_days=stride, eval_split=C.eval_split, split_days=[int(a), int(b)], tier=prep.stats["tier"],
                note=f"leads > {C.k_hor} extrapolate the recursive predictor beyond its training horizon", models={})
     warnings.simplefilter("ignore", RuntimeWarning)                                  # all-NaN columns: D0 beyond its training horizon
     mse_c = np.nanmean(acc["climatology"]["mse_T"], 0)
@@ -105,7 +105,7 @@ def main(k_eval=None, stride=7, verbose=True):
     json.dump(out, open(os.path.join(C.dir_res, "horizons.json"), "w"), indent=1)
     label = dict(climatology="Climatology", persistence="Persistence", pint_jepa_lite="PINT-JEPA rollout + lightweight decoder", d0=f"PINT-JEPA rollout + matched D0 (leads <= {C.k_hor})")
     cell = lambda name, k, q, nd: "–" if str(k) not in out["models"][name]["at_k_eval"] else format(out["models"][name]["at_k_eval"][str(k)][q], f".{nd}f")
-    lines = [f"# Horizon evaluation (test split, {out['n_forecasts']} forecasts, data tier: {out['tier']}, seed {C.seed})", "",
+    lines = [f"# Horizon evaluation ({C.split_label} split, {out['n_forecasts']} forecasts, data tier: {out['tier']}, seed {C.seed})", "",
              f"Recursive latent rollout of the frozen upstream; leads beyond {C.k_hor} days extrapolate past the training horizon.", "",
              "| Model | " + " | ".join(f"RMSE {k} d (K)" for k in k_eval) + " | " + " | ".join(f"ACC {k} d" for k in k_eval) + " |", "|---|" + "---|" * (2 * len(k_eval))]
     for name in ("climatology", "persistence", "pint_jepa_lite", "d0"):
@@ -121,7 +121,7 @@ def main(k_eval=None, stride=7, verbose=True):
 if __name__ == "__main__":
     def build(p):
         p.add_argument("--k_eval", type=int, nargs="+", default=None, help="evaluation horizons in days (default: preset k_eval)")
-        p.add_argument("--stride", type=int, default=7, help="days between test inits")
+        p.add_argument("--stride", type=int, default=7, help="days between inits")
     a = script_args(__doc__, build)
     banner("horizons")
     main(a.k_eval, a.stride)

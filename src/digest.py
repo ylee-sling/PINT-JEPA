@@ -1,4 +1,5 @@
-"""Print a compact text digest of WORK/results/metrics.json (the numbers to quote in a report).
+"""Print a compact text digest of WORK/seed{S}/results/metrics.json (the numbers to quote in a report).
+With --set eval_split=val: the digest of results_val/metrics.json (forecasts scored on the validation years).
 
 Usage: python src/digest.py  + common flags
 """
@@ -12,16 +13,47 @@ def main():
     B = e1["bins"]
     f = lambda x, n=2: "  n/a" if x is None else f"{x:.{n}f}"
 
-    print("== DATA / UPSTREAM ==")
+    split = M.get("eval_split", "test")
+    print(f"== EVALUATION SPLIT: {'validation' if split == 'val' else split} years ==" + ("   (selection run: no forecast below is scored against the test years)" if split == "val" else ""))
+    print("\n== DATA / UPSTREAM ==")
     d = M["data"]; print({k: (round(v, 4) if isinstance(v, float) else v) for k, v in d.items() if k not in ("splits",)})
     u = M["upstream"]
     if u.get("val_history"):
         print("upstream final val:", u["val_history"][-1]); print("seasonal RMSE K:", u["seasonal_branch_rmse_vs_Sref_K"], "train s:", u["train_seconds"])
+    sel = u.get("selection")
+    if sel:
+        print(f"upstream checkpoint (select={sel['rule']}): step {sel['selected_step']} of {sel['last_step'] + 1}, {sel['criterion']} {f(sel['selected_val'], 4)}"
+              f" | lowest {f(sel['best_val'], 4)} at step {sel['best_step']} (checks from stage {sel.get('candidates_from_stage')} on) | final step {f(sel['last_val'], 4)}"
+              + ("   <-- the first eligible check: the validation loss rises through the final stage; the step budget is probably too long"
+                 if sel.get("first_candidate_step") == sel["best_step"] != sel["last_step"] else ""))
+    else:
+        print("upstream checkpoint: final step (v2 run, no selection record)")
+    if u.get("val_history") and u.get("trn_history"):                 # train-validation gap of the upstream over training (same protocol on both)
+        tr = {x["step"]: x for x in u["trn_history"]}
+        rows = [(x["step"], tr[x["step"]], x) for x in u["val_history"] if x["step"] in tr]
+        m = min(8, len(rows))                                          # up to eight evenly spaced checks, the last one included
+        rows = [rows[i] for i in sorted({round(i * (len(rows) - 1) / max(m - 1, 1)) for i in range(m)})]
+        print("upstream train / validation by step (latent error jepa | data loss):",
+              "; ".join(f"{st}: {f(a['jepa'], 3)}/{f(b['jepa'], 3)} | {f(a['data'], 3)}/{f(b['data'], 3)}" for st, a, b in rows))
     lh = u.get("latent_health")
     if lh:
-        print("gamma*", round(lh["gamma_star"], 3), {k: (round(v["effective_rank"], 2), v["cov_rank_95"]) for k, v in lh.items() if isinstance(v, dict)})
-        print("jepa mse by lead:", [round(v, 3) for v in lh["jepa_mse_by_lead_test"][::max(1, len(lh["jepa_mse_by_lead_test"]) // 6)]], "target var", round(lh["target_latent_var_test"], 3))
+        print("gamma*", round(lh["gamma_star"], 3), {k: (round(v["effective_rank"], 2), v["cov_rank_95"]) for k, v in lh.items() if isinstance(v, dict) and "effective_rank" in v})
+        le = lh.get("latent_error")
+        if le:                                                         # v3: in-sample (train) versus out-of-sample latent quality, by lead bin
+            from export_latents import latent_error_table
+            print("\n".join(latent_error_table(le, ("train", "val") if split == "val" else ("train", "val", "test"))))
+        elif "jepa_mse_by_lead_test" in lh:                            # latents exported by the v2 code
+            print("jepa mse by lead:", [round(v, 3) for v in lh["jepa_mse_by_lead_test"][::max(1, len(lh["jepa_mse_by_lead_test"]) // 6)]], "target var", round(lh["target_latent_var_test"], 3))
     print("decoder training:", {k: (v["steps"], v["train_seconds"], v["val_history"][-1] if v["val_history"] else None) for k, v in M["decoder_training"].items()})
+    print("decoder checkpoints (selected step | validation loss at the selected and at the final step | the same protocol on training blocks, at the same two steps):")
+    for k, v in M["decoder_training"].items():
+        sd, trn = v.get("selection"), {int(st): x for st, x in v.get("trn_history") or []}
+        if sd:
+            print(f"  {k:16s} select={sd['rule']}: step {sd['selected_step']} of {sd['last_step'] + 1} | val {f(sd['selected_val'], 4)}, final {f(sd['last_val'], 4)}"
+                  f" | trn {f(trn.get(sd['selected_step']), 4)}, final {f(trn.get(sd['last_step']), 4)}"
+                  + ("   <-- step 0: training never improved on the initial model on the validation years" if sd["best_step"] == 0 and sd["last_step"] > 0 else ""))
+        else:
+            print(f"  {k:16s} final step (v2 run, no selection record) | val {f(v['val_history'][-1][1] if v['val_history'] else None, 4)}")
 
     print("\n== samplers ==", e1.get("sampler"), "| default:", e1.get("ode_solver"), e1.get("ode_steps"))
     print("\n== EXP1 skill (RMSE / CRPS / ACC / SSR by bin) ==")

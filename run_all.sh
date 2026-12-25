@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# PINT-JEPA block-flow pipeline (v2) on one NVIDIA L4 (24 GB VRAM):
+# PINT-JEPA block-flow pipeline (v3) on one NVIDIA L4 (24 GB VRAM):
 #   data -> upstream PINT-JEPA -> frozen latents -> decoders -> Experiments 1-3 -> extended horizons
 #        -> per-seed metrics + figures -> multi-seed summary (mean +/- std, paired block bootstrap)
 #
 #   bash run_all.sh --require_era5                      one seed (0), l4 preset, bf16 autocast, ERA5 mandatory
 #   SEEDS="0 1 2" bash run_all.sh --require_era5        production run: three seeds
+#   EVAL_SPLIT=val bash run_all.sh --require_era5       the same pipeline scored on the VALIDATION years (selection run)
 #   bash scripts/timing_check.sh                        1000-step timing run in its own work directory (do this first)
+#
+# v3: every training run keeps the checkpoint with the lowest validation loss (--set select=best, the default; select=last
+# is the v2 behaviour), and EVAL_SPLIT chooses the years the evaluation stages score.  Choose step budgets, samplers and
+# variants with EVAL_SPLIT=val; run the default (test) once, with the configuration fixed.  Both can share one WORK.
 #
 # Flags
 #   --require_era5     abort unless the validated ERA5 cache data/era5_daily_32x64.pt is used (never fall back to synthetic data)
@@ -31,8 +36,9 @@
 #   DECODERS   decoders to train                        default "d0 d1 d2 conly d2_corr d2_cdrop d3_anchor"
 #   PARALLEL   decoders trained at the same time        default 2
 #   K_EVAL     horizons of the extended rollout         default: preset value (l4: "1 7 30 90")
+#   EVAL_SPLIT test | val: years scored by stages 4-7   default test -> $WORK/seed{S}/results/; val -> results_val/
 #   RESULTS    folder for the light, git-tracked copies default ./results for a full l4 run, otherwise empty (= no copy)
-#   EXTRA      extra flags for every stage              e.g. EXTRA="--set m_ens=20 --set train_stride=2" (set before the first run)
+#   EXTRA      extra flags for every stage              e.g. EXTRA="--set m_ens=20 --set select=last" (set before the first run)
 #   PREFLIGHT  0 skips the smoke test + audit           default 1
 #   PYTHON     interpreter                              default python3
 set -euo pipefail
@@ -46,7 +52,7 @@ for arg in "$@"; do
     --run_planb)      RUN_PLANB=1 ;;
     --prior_ablation) PRIOR_ABLATION=1 ;;
     --horizons_365)   H365=1 ;;
-    -h|--help)        sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)        awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;
     *) echo "run_all.sh: unknown flag '$arg' (see --help)"; exit 64 ;;
   esac
 done
@@ -54,6 +60,13 @@ done
 PRESET=${PRESET:-l4}; DEVICE=${DEVICE:-cuda}; AMP=${AMP:-auto}; WORK=${WORK:-$PWD/work}; DATA=${DATA:-}
 SEEDS=${SEEDS:-0}; PARALLEL=${PARALLEL:-2}; FORCE=${FORCE:-0}; PREFLIGHT=${PREFLIGHT:-1}; PY=${PYTHON:-python3}
 DECODERS=${DECODERS:-"d0 d1 d2 conly d2_corr d2_cdrop d3_anchor"}
+EVAL_SPLIT=${EVAL_SPLIT:-test}
+case "$EVAL_SPLIT" in
+  test) RES=results;     MULTI=results_multiseed;     SUF="";     LBL=test ;;
+  val)  RES=results_val; MULTI=results_multiseed_val; SUF="_val"; LBL=validation ;;
+  *) echo "run_all.sh: EVAL_SPLIT must be test or val (got '$EVAL_SPLIT')"; exit 64 ;;
+esac
+[[ "${EXTRA:-}" == *eval_split=* ]] && { echo "run_all.sh: set the evaluation years with EVAL_SPLIT=test|val, not through EXTRA"; exit 64; }
 [[ "$RUN_PLANB" == 1 && " $DECODERS " != *" planb "* ]] && DECODERS="$DECODERS planb"
 if [[ "$PRIOR_ABLATION" == 1 ]]; then
   for d in d2_cdrop_iid d3_anchor_iid; do [[ " $DECODERS " == *" $d "* ]] || DECODERS="$DECODERS $d"; done
@@ -70,9 +83,9 @@ fi
 [[ "$REQUIRE_ERA5" == 1 ]] && DATA=era5
 
 read -r -a EXTRA_ARGS <<< "${EXTRA:-}"
-COMMON=(--preset "$PRESET" --device "$DEVICE" --amp "$AMP" --work "$WORK" --data_dir "$DATA_DIR"
+COMMON=(--preset "$PRESET" --device "$DEVICE" --amp "$AMP" --work "$WORK" --data_dir "$DATA_DIR" --set "eval_split=$EVAL_SPLIT"
         ${DATA:+--set "data=$DATA"} ${STEPS_UP:+--set "up_steps=$STEPS_UP"} ${STEPS_DEC:+--set "dec_steps=$STEPS_DEC"} ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})
-INFO=(--preset "$PRESET" --device cpu --work "$WORK" --data_dir "$DATA_DIR"
+INFO=(--preset "$PRESET" --device cpu --work "$WORK" --data_dir "$DATA_DIR" --set "eval_split=$EVAL_SPLIT"
       ${DATA:+--set "data=$DATA"} ${STEPS_UP:+--set "up_steps=$STEPS_UP"} ${STEPS_DEC:+--set "dec_steps=$STEPS_DEC"} ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})
 mkdir -p "$WORK"
 trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
@@ -90,8 +103,9 @@ if torch.cuda.is_available():
     p = torch.cuda.get_device_properties(0)
     print("GPU:", p.name, f"{p.total_memory / 2**30:.1f} GB", "| bf16 supported:", torch.cuda.is_bf16_supported())
 PYEOF
-read -r UP_STEPS DEC_STEPS <<< "$("$PY" src/runinfo.py get up_steps dec_steps "${INFO[@]}")"
+read -r UP_STEPS DEC_STEPS SELECT <<< "$("$PY" src/runinfo.py get up_steps dec_steps select "${INFO[@]}")"
 echo "preset $PRESET | seeds: $SEEDS | upstream $UP_STEPS steps | decoders ($DEC_STEPS steps each): $DECODERS"
+echo "checkpoint selection: select=$SELECT | evaluation years: $LBL -> seed{S}/$RES/"
 echo "work: $WORK | data cache: $DATA_DIR | tracked results: ${RESULTS:-<not copied>}"
 
 # ---------------------------------------------------------------------------------------------- ERA5 gate
@@ -146,19 +160,24 @@ fi
 # ---------------------------------------------------------------------------------------------- one seed
 run_seed() {
   local SEED=$1
-  local SD="$WORK/seed$SEED"; local LOGS="$SD/logs" RAW="$SD/results/raw"
+  local SD="$WORK/seed$SEED"; local LOGS="$SD/logs" RAW="$SD/$RES/raw"
   local SC=("${COMMON[@]}" --seed "$SEED") SI=("${INFO[@]}" --seed "$SEED")
   mkdir -p "$LOGS"
   local t_stage
   tick() { t_stage=$SECONDS; }
   tock() { printf '%s\t%s\n' "$1" "$(( SECONDS - t_stage ))" >> "$LOGS/stage_times.tsv"; }
-  # usable checkpoint?  (exit 3 if it was trained with another step count)
+  # usable checkpoint?  (exit 3 if it was trained with another step count or saved with another selection rule)
   ckpt_ok() {
     [[ "$FORCE" == 1 ]] && return 1
-    local have; have=$("$PY" src/runinfo.py steps "$1" "${SI[@]}")
+    local have sel; read -r have sel <<< "$("$PY" src/runinfo.py ckpt "$1" "${SI[@]}")"
     [[ "$have" == none ]] && return 1
     if [[ "$have" != unknown && "$have" != "$2" ]]; then
       loud "$SD/runs/$1 was trained for $have steps, but this run asks for $2." "Use another WORK directory, or FORCE=1 to retrain."
+      exit 3
+    fi
+    if [[ "$sel" != "$SELECT" ]]; then
+      loud "$SD/runs/$1/model.pt was saved with select=$sel, but this run asks for select=$SELECT." \
+           "Use another WORK directory, FORCE=1 to retrain, or EXTRA=\"--set select=$sel\" to keep using these checkpoints."
       exit 3
     fi
     return 0
@@ -183,7 +202,8 @@ run_seed() {
   stage "seed $SEED  3/7 decoders:$( printf ' %s' $DECODERS )  ($PARALLEL at a time; logs: $LOGS/train_<name>.log)"
   train_one() {
     if "$PY" src/train_decoder.py "$1" "${SC[@]}" > "$LOGS/train_$1.log" 2>&1; then
-      echo "   trained $1   $(grep -o '"val": [0-9.e-]*' "$LOGS/train_$1.log" | tail -n 1)"
+      echo "   trained $1   $(grep -o 'model.pt = step .*' "$LOGS/train_$1.log" | tail -n 1)"
+      grep "WARNING" "$LOGS/train_$1.log" | sed 's/^/   /' || true
     else
       echo "   FAILED  $1   (see $LOGS/train_$1.log)"; tail -n 5 "$LOGS/train_$1.log"; return 1
     fi
@@ -202,7 +222,7 @@ run_seed() {
   for p in ${pids[@]+"${pids[@]}"}; do wait "$p"; done
   tock decoders
 
-  stage "seed $SEED  4/7 evaluation (Experiments 1-3, ODE sweeps, latency)"
+  stage "seed $SEED  4/7 evaluation on the $LBL years (Experiments 1-3, ODE sweeps, latency)"
   local JOBS=(clim climens persist d0lite) TODO=() j
   for d in $DECODERS; do
     case "$d" in
@@ -210,8 +230,9 @@ run_seed() {
       d1)                 JOBS+=(d1 zonly swap_d1 jsweep_d1) ;;
       d2)                 JOBS+=(d2 swap_d2 jsweep_d2) ;;
       d2_corr|d2cn)       JOBS+=("$d" "jsweep_$d") ;;
-      conly|d2nophys)     JOBS+=("$d") ;;
+      conly|d2nophys)     JOBS+=("$d" "jsweep_$d") ;;         # v3: the context-only decoder is in the sampler sweep too
       d2_cdrop|d3_anchor) JOBS+=("$d" "${d}_noctx" "swap_$d" "jsweep_$d") ;;
+      *_nophys)           JOBS+=("$d" "swap_$d" "jsweep_$d") ;;   # v3: control without terminal-state physics, with its sampler sweep
       *)                  JOBS+=("$d" "swap_$d") ;;           # planb, prior ablations (d3_anchor_iid, ...)
     esac
   done
@@ -219,58 +240,58 @@ run_seed() {
   has "$RAW/latency.json" || TODO+=(latency)
   if (( ${#TODO[@]} )); then
     tick
-    "$PY" src/run_eval.py "${TODO[@]}" "${SC[@]}" 2>&1 | tee "$LOGS/eval.log" | grep --line-buffered -E "^\[[a-z0-9_@]+\] [0-9.]+s|^eval inits|Error|error" || true
-    for j in "${TODO[@]}"; do [[ "$j" == latency || -e "$RAW/$j.npz" ]] || { echo "evaluation job $j failed, see $LOGS/eval.log"; exit 1; }; done
+    "$PY" src/run_eval.py "${TODO[@]}" "${SC[@]}" 2>&1 | tee "$LOGS/eval$SUF.log" | grep --line-buffered -E "^\[[a-z0-9_@]+\] [0-9.]+s|^eval inits|Error|error" || true
+    for j in "${TODO[@]}"; do [[ "$j" == latency || -e "$RAW/$j.npz" ]] || { echo "evaluation job $j failed, see $LOGS/eval$SUF.log:"; tail -n 4 "$LOGS/eval$SUF.log"; exit 1; }; done
     tock eval
   else echo "skip (all raw results exist)"; fi
 
-  stage "seed $SEED  5/7 extended rollout evaluation, K_eval = ${K_EVAL:-preset}$( [[ $H365 == 1 ]] && echo ' + 365' )"
-  if has "$SD/results/horizons.json"; then echo "skip (exists)"; else
+  stage "seed $SEED  5/7 extended rollout evaluation on the $LBL years, K_eval = ${K_EVAL:-preset}$( [[ $H365 == 1 ]] && echo ' + 365' )"
+  if has "$SD/$RES/horizons.json"; then echo "skip (exists)"; else
     tick
     local KE=(); [[ -n "${K_EVAL:-}" ]] && read -r -a KE <<< "$K_EVAL"
     if [[ "$H365" == 1 ]]; then
       (( ${#KE[@]} )) || read -r -a KE <<< "$("$PY" src/runinfo.py get k_eval "${SI[@]}" | tr -d '(),')"
       KE+=(365)
     fi
-    "$PY" src/eval_horizons.py "${SC[@]}" ${KE[@]+--k_eval "${KE[@]}"} 2>&1 | tee "$LOGS/horizons.log" | grep -v "^   horizons:" | tail -n 12
-    [[ -e "$SD/results/horizons.json" ]] || { echo "horizon evaluation failed, see $LOGS/horizons.log"; exit 1; }
+    "$PY" src/eval_horizons.py "${SC[@]}" ${KE[@]+--k_eval "${KE[@]}"} 2>&1 | tee "$LOGS/horizons$SUF.log" | grep -v "^   horizons:" | tail -n 12
+    [[ -e "$SD/$RES/horizons.json" ]] || { echo "horizon evaluation failed, see $LOGS/horizons$SUF.log"; exit 1; }
     tock horizons
   fi
 
   stage "seed $SEED  6/7 aggregate + figures"
   tick
-  "$PY" src/aggregate.py "${SC[@]}" 2>&1 | tee "$LOGS/aggregate.log" | tail -n 1
+  "$PY" src/aggregate.py "${SC[@]}" 2>&1 | tee "$LOGS/aggregate$SUF.log" | tail -n 1
   "$PY" src/make_figures.py "${SC[@]}"
-  "$PY" src/digest.py "${SC[@]}" > "$SD/results/digest.txt"
+  "$PY" src/digest.py "${SC[@]}" > "$SD/$RES/digest.txt"
   tock aggregate
 
-  stage "seed $SEED  7/7 results"
-  echo "   $SD/results/: metrics.json  digest.txt  horizons.md  exp1_block_flow_overview.png  exp2_exp3_hypotheses.png"
+  stage "seed $SEED  7/7 results ($LBL years)"
+  echo "   $SD/$RES/: metrics.json  digest.txt  horizons.md  exp1_block_flow_overview.png  exp2_exp3_hypotheses.png"
   if [[ -n "$RESULTS" ]]; then
     mkdir -p "$RESULTS"
-    cp "$SD/results/metrics.json"  "$RESULTS/metrics_seed$SEED.json"
-    cp "$SD/results/digest.txt"    "$RESULTS/digest_seed$SEED.txt"
-    cp "$SD/results/horizons.json" "$RESULTS/horizons_seed$SEED.json"
-    cp "$SD/results/horizons.md"   "$RESULTS/horizons_seed$SEED.md"
-    cp "$SD/results/exp1_block_flow_overview.png" "$RESULTS/exp1_block_flow_overview_seed$SEED.png"
-    cp "$SD/results/exp2_exp3_hypotheses.png"     "$RESULTS/exp2_exp3_hypotheses_seed$SEED.png"
-    echo "   copied to $RESULTS/ (git-tracked): *_seed$SEED.{json,txt,md,png}"
+    cp "$SD/$RES/metrics.json"  "$RESULTS/metrics${SUF}_seed$SEED.json"
+    cp "$SD/$RES/digest.txt"    "$RESULTS/digest${SUF}_seed$SEED.txt"
+    cp "$SD/$RES/horizons.json" "$RESULTS/horizons${SUF}_seed$SEED.json"
+    cp "$SD/$RES/horizons.md"   "$RESULTS/horizons${SUF}_seed$SEED.md"
+    cp "$SD/$RES/exp1_block_flow_overview.png" "$RESULTS/exp1_block_flow_overview${SUF}_seed$SEED.png"
+    cp "$SD/$RES/exp2_exp3_hypotheses.png"     "$RESULTS/exp2_exp3_hypotheses${SUF}_seed$SEED.png"
+    echo "   copied to $RESULTS/ (git-tracked): *${SUF}_seed$SEED.{json,txt,md,png}"
   fi
 }
 
 DONE_SEEDS=()
 for SEED in $SEEDS; do run_seed "$SEED"; DONE_SEEDS+=("$SEED"); done
 
-stage "multi-seed summary (seeds: ${DONE_SEEDS[*]})"
-"$PY" src/aggregate_seeds.py --seeds "${DONE_SEEDS[@]}" "${INFO[@]}" > "$WORK/logs/aggregate_seeds.log" 2>&1 || { tail -n 20 "$WORK/logs/aggregate_seeds.log"; exit 1; }
-sed -n '1,14p' "$WORK/results_multiseed/summary.md"
+stage "multi-seed summary (seeds: ${DONE_SEEDS[*]}; $LBL years)"
+"$PY" src/aggregate_seeds.py --seeds "${DONE_SEEDS[@]}" "${INFO[@]}" > "$WORK/logs/aggregate_seeds$SUF.log" 2>&1 || { tail -n 20 "$WORK/logs/aggregate_seeds$SUF.log"; exit 1; }
+sed -n '1,24p' "$WORK/$MULTI/summary.md"
 if [[ -n "$RESULTS" ]]; then
-  cp "$WORK/results_multiseed/summary.json" "$RESULTS/multiseed_summary.json"
-  cp "$WORK/results_multiseed/summary.md"   "$RESULTS/multiseed_summary.md"
+  cp "$WORK/$MULTI/summary.json" "$RESULTS/multiseed_summary${SUF}.json"
+  cp "$WORK/$MULTI/summary.md"   "$RESULTS/multiseed_summary${SUF}.md"
 fi
 
-stage "done in $(( (SECONDS - T_START) / 60 )) min   (data tier: $TIER)"
-echo "per seed:    $WORK/seed{$(echo "${DONE_SEEDS[*]}" | tr ' ' ',')}/results/"
-echo "multi-seed:  $WORK/results_multiseed/summary.md"
+stage "done in $(( (SECONDS - T_START) / 60 )) min   (data tier: $TIER; evaluation years: $LBL)"
+echo "per seed:    $WORK/seed{$(echo "${DONE_SEEDS[*]}" | tr ' ' ',')}/$RES/"
+echo "multi-seed:  $WORK/$MULTI/summary.md"
 [[ -n "$RESULTS" ]] && echo "git-tracked: $RESULTS/   ->   git add results && git commit -m 'L4 results' && git push"
 exit 0

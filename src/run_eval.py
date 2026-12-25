@@ -1,4 +1,5 @@
 """Evaluation jobs.   Usage: python src/run_eval.py JOB [JOB ...]  + common flags      -> WORK/seed{S}/results/raw/JOB.npz
+(scored on the test years; with --set eval_split=val on the validation years -> WORK/seed{S}/results_val/raw/JOB.npz)
 
   clim, persist, d0lite, d0          deterministic references;  climens = climatological ensemble (same dates, training years)
   <tag>                              block-flow ensemble of a trained decoder (d1, d2, conly, d2_cdrop, d3_anchor, d2cn, ...,
@@ -30,7 +31,7 @@ def save(job, d):
 
 
 def contrast_partner(es):
-    """For each eval init: the same calendar date in the test year whose verifying horizon-mean anomaly differs most."""
+    """For each eval init: the same calendar date in the evaluation year whose verifying horizon-mean anomaly differs most."""
     A = (es.truth[:, :, 0] - es.clim[:, 1:, 0]).mean(1).numpy()                       # (n, H, W)
     part = np.full(es.n, -1); score = np.zeros(es.n)
     for i in range(es.n):
@@ -234,6 +235,6 @@ if __name__ == "__main__":
     a = script_args(__doc__, lambda p: p.add_argument("jobs", nargs="+"))
     mkdirs(); banner("eval")
     es = EvalSet(device=C.device)
-    print("eval inits:", es.n, "thresholds:", {k: round(v, 3) for k, v in es.thresholds.items()}, flush=True)
+    print(f"eval inits ({C.split_label} years):", es.n, "thresholds:", {k: round(v, 3) for k, v in es.thresholds.items()}, flush=True)
     for job in a.jobs:
         run_job(es, job)

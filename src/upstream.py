@@ -16,6 +16,11 @@ The rollout stays in float32 because its output feeds the seasonal branch, whose
 with sigma_temp ~ 2e-3 K/day^2.  Measured on the trained sandbox model (CPU bf16, 96 validation windows): L_temp 0.734
 in float32, 0.737 with this policy, 4.98 with `--set amp_predictor=true` (context block + rollout under bf16).
 
+Checkpoint selection (v3): every `up_val_every` steps the model is scored on a fixed set of validation windows (all of
+them by default) and, with the same protocol, on `gap_n` training windows (logged as TRN next to VAL: the train-validation
+gap of the latent error `jepa` and of the data loss).  With select=best, model.pt is the check with the lowest validation
+data loss among those of stage `up_best_stage` or later; with select=last it is the final step.  See selection.py.
+
 Usage: python src/upstream.py [--steps N] [--bs B] [--lr LR]  + common flags (--seed S, ...; see config.py)
 """
 import math, time, json, os
@@ -27,6 +32,7 @@ import sphere as sp
 from config import C, amp_ctx, fp32_ctx, f32, angle, num, mkdirs, banner, script_args
 from data import Prep, DeviceData
 from physics import Physics
+from selection import Best, finish
 
 PATCH = C.patch
 NTOK_H, NTOK_W, NTOK = C.ntok_h, C.ntok_w, C.ntok
@@ -238,12 +244,19 @@ def losses(model, phys, batch, lam, K):
     return out
 
 
+def n_windows(prep, split="val", n=None):
+    """Number of windows validate() scores: n (default: config val_n) capped at the split size; 0 = every window."""
+    n, tot = (C.val_n if n is None else n), len(prep.windows(split))
+    return tot if not n else min(n, tot)
+
+
 @torch.no_grad()
-def validate(model, phys, dd, prep, K=None, n=None, seed=0, bs=32):
-    K, n = K or C.k_hor, n or C.val_n
+def validate(model, phys, dd, prep, K=None, n=None, seed=0, bs=32, split="val"):
+    """Losses at the full horizon on a FIXED set of windows of `split` (the same windows at every call)."""
+    K = K or C.k_hor
     model.eval()
-    wv = prep.windows("val"); rng = np.random.default_rng(seed)
-    n = min(n, len(wv))
+    wv = prep.windows(split); rng = np.random.default_rng(seed)
+    n = n_windows(prep, split, n)
     idx = np.sort(rng.choice(wv, n, replace=False))
     agg = {}
     for i in range(0, n, bs):
@@ -290,8 +303,12 @@ def train(steps=None, bs=None, lr=None):
     wtr = prep.windows("train")
     rng = np.random.default_rng(seed)
     n_par = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    ve = C.up_val_every or 6 * C.log_every                     # validation interval (steps)
+    n_val, n_gap = n_windows(prep, "val"), (n_windows(prep, "train", C.gap_n) if C.gap_n else 0)
     print(f"[upstream] trainable params {n_par:,}  train inits {len(wtr)}  steps {steps}  batch {bs}  context {C.l_ctx} d  horizon {C.k_hor} d", flush=True)
-    log = []
+    print(f"[upstream] validation every {ve} steps on {n_val} validation windows" + (f" and {n_gap} training windows (TRN)" if n_gap else "") +
+          f";  select={C.select}" + (f" (lowest validation data loss from stage {C.up_best_stage} on)" if C.select == "best" else " (final step)"), flush=True)
+    log, best = [], Best()
     t_start = time.time()
     for step in range(steps):
         stage, K, lam = schedule(step, steps)
@@ -309,15 +326,22 @@ def train(steps=None, bs=None, lr=None):
             rec = dict(step=step, stage=stage, K=K, lr=cur_lr, time=time.time() - t_start, **{k: num(v.detach()) for k, v in o.items()})
             if not math.isfinite(rec["total"]):
                 raise SystemExit(f"[upstream] non-finite loss at step {step}: {rec}")
-            if step % (6 * C.log_every) == 0 or step == steps - 1:
+            if step % ve == 0 or step == steps - 1:
                 rec["val"] = validate(model, phys, dd, prep)
+                if n_gap:                                              # the same protocol on fixed TRAINING windows: in-sample reference
+                    rec["trn"] = validate(model, phys, dd, prep, n=C.gap_n, seed=1, split="train")
+                if stage >= C.up_best_stage or step == steps - 1:      # checks that may be selected (the final step always is one)
+                    best.offer(step, rec["val"]["data"], model, stage=stage)
             log.append(rec)
             eta = (time.time() - t_start) / (step + 1) * (steps - step - 1) / 60
-            print(json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in rec.items() if k != "val"}) + f"  eta {eta:.1f} min" +
-                  (("  VAL " + " ".join(f"{k}={v:.3f}" for k, v in rec["val"].items() if k not in ("total", "mh"))) if "val" in rec else ""), flush=True)
-    torch.save(model.state_dict(), os.path.join(out, "model.pt"))
+            print(json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in rec.items() if k not in ("val", "trn")}) + f"  eta {eta:.1f} min" +
+                  (("  VAL " + " ".join(f"{k}={v:.3f}" for k, v in rec["val"].items() if k not in ("total", "mh"))) if "val" in rec else "") +
+                  (("  TRN " + " ".join(f"{k}={rec['trn'][k]:.3f}" for k in ("jepa", "data"))) if "trn" in rec else ""), flush=True)
+    sel = finish(out, model, best, steps - 1, log[-1]["val"]["data"], "validation data loss", "upstream",
+                 val_windows=n_val, candidates_from_stage=C.up_best_stage, selected_stage=best.info.get("stage") if (C.select == "best" and best.state is not None) else stage)
     json.dump(log, open(os.path.join(out, "log.json"), "w"))
-    json.dump(dict(C.public(), steps=steps), open(os.path.join(out, "config.json"), "w"), indent=1)
+    json.dump(dict(C.public(), steps=steps, selection=sel), open(os.path.join(out, "config.json"), "w"), indent=1)
+    model.load_state_dict(torch.load(os.path.join(out, "model.pt"), map_location="cpu"))      # return the selected weights
     return model
 
 

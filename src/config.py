@@ -13,11 +13,19 @@ Every script accepts the same common flags (each also has an environment-variabl
                                    the training-time samples use the config field j_train (l4 default: 4)
   --set key=value                  override any preset field (repeatable)                PJ_SET="k=v;k=v"
 
+Two fields set the protocol of a run (v3):
+  --set select=best|last           which checkpoint a training run leaves in model.pt: the one with the lowest validation
+                                   loss (default) or the final step (the v2 behaviour)
+  --set eval_split=test|val        the years on which Experiments 1-3 and the horizon evaluation are scored.  val = the
+                                   validation years; use it to choose step budgets, samplers and variants, so that the
+                                   test years are scored once, with the configuration already fixed
+
 Layout:  <repo>/data/                      raw-data cache shared by every run: era5_daily_32x64.pt, synthetic_18y.npz
                                            (the smoke preset uses WORK/data instead, so a smoke test never touches real data)
          WORK/prep/                        split + train-only statistics, shared by all seeds
-         WORK/seed{S}/runs|frozen|results|logs   everything that depends on the seed
-         WORK/results_multiseed/           cross-seed summary (aggregate_seeds.py)
+         WORK/seed{S}/runs|frozen|logs     everything that depends on the seed
+         WORK/seed{S}/results/             evaluation on the test years        (eval_split=val: results_val/)
+         WORK/results_multiseed/           cross-seed summary (aggregate_seeds.py; eval_split=val: results_multiseed_val/)
 
 Precision policy (see README, "Mixed precision"):
   * `amp_ctx()`  marks the regions that may run under bf16 autocast (network trunks);
@@ -61,6 +69,9 @@ class Cfg:
     up_warm: int = 500
     n_phys: int = 32              # samples per batch on which the physics regularisers are evaluated
     amp_predictor: bool = False   # True: also run the context block + latent rollout under bf16 (L_temp 0.73 -> 5.0 on the sandbox model)
+    up_val_every: int = 300       # upstream validation interval in steps (a multiple of log_every; 0 = 6 x log_every, the v2 interval)
+    up_best_stage: int = 3        # select=best: earliest stage of the 3-stage schedule a best checkpoint may come from
+                                  # (3 = every loss term is switched on; 1 = any validation check)
     # ---- decoders --------------------------------------------------------------------------------------------
     c1: int = 128                 # U-Net width at 16 x 32
     c2: int = 256                 # U-Net width at 8 x 16
@@ -73,6 +84,12 @@ class Cfg:
     dec_warm: int = 500
     p_cdrop: float = 0.30         # d2_cdrop: block-level context dropout probability during training
     p_adrop: float = 0.20         # d3_anchor: dropout probability of the residual boundary context
+    # ---- model selection (v3) --------------------------------------------------------------------------------
+    select: str = "best"          # best: model.pt = the checkpoint with the lowest validation loss (upstream: validation data loss over
+                                  # all leads, checks from stage up_best_stage on; D0: validation data MSE; flow decoders: validation
+                                  # flow-matching loss) | last: model.pt = the final step (v2)
+    gap_n: int = 512              # training windows (upstream) / blocks (decoders) re-scored at every validation check with the
+                                  # validation protocol, to log the train-validation gap; 0 = off
     # ---- noise prior and ODE solver --------------------------------------------------------------------------
     prior_len_km: float = 700.0   # spherical prior: length scale sqrt(eta) of (I - eta Lap_S2)^(-m) [km]; 700 km -> ~0.89 correlation at 625 km
     prior_m: int = 2              # spherical prior: number of implicit Laplace-Beltrami smoothing steps
@@ -80,6 +97,7 @@ class Cfg:
     ode_solver: str = "heun"      # euler | heun (RK2); used for training-time terminal samples and as evaluation default
     j_train: int = 4              # ODE steps of the training-time samples (terminal-state physics, scheduled sampling)
     # ---- evaluation ------------------------------------------------------------------------------------------
+    eval_split: str = "test"      # test | val: years scored by Experiments 1-3 and the horizon evaluation (val -> results_val/)
     m_ens: int = 10
     j_steps: int = 8              # ODE steps of the EVALUATION sampler (heun: 2 network evaluations per step).  The sandbox showed that
                                   # Heun J = 3 is far from converged (spread/skill 0.28 vs 0.71 at J = 4 and 0.89 at J = 8, same weights)
@@ -94,9 +112,10 @@ class Cfg:
     js_stride: int = 2            # every js_stride-th evaluation init enters the sweeps
     export_bs: int = 128
     train_stride: int = 1         # export every train_stride-th training init (2 halves the size of the frozen-latent files)
+    val_stride: int = 1           # export every val_stride-th validation init (v2: 3).  eval_split=val needs 1
     log_every: int = 100
-    val_n: int = 96               # upstream validation windows per check
-    dec_val_n: int = 64           # decoder validation blocks per check
+    val_n: int = 0                # upstream validation windows per check; 0 = every window of the validation years (v2: 96)
+    dec_val_n: int = 2048         # decoder validation blocks per check, fixed for the whole run; 0 = every block (v2: 64)
     lat_reps: int = 7             # repetitions per latency measurement (median)
     fig_dpi: int = 150
 
@@ -152,6 +171,11 @@ class Cfg:
         assert self.k_hor // 2 > self.l_blk, "horizon too short for the three lead-time bins"
         assert self.ode_solver in ("euler", "heun"), "ode_solver must be euler or heun"
         assert self.j_steps >= 1 and self.j_train >= 1
+        assert self.select in ("best", "last"), "select must be best or last"
+        assert self.eval_split in ("test", "val"), "eval_split must be test or val"
+        assert self.up_best_stage in (1, 2, 3), "up_best_stage must be 1, 2 or 3"
+        assert self.up_val_every >= 0 and self.up_val_every % self.log_every == 0, "up_val_every must be a multiple of log_every (validation runs on log steps)"
+        assert self.val_stride >= 1 and self.val_n >= 0 and self.dec_val_n >= 0 and self.gap_n >= 0
 
 
 PRESETS = {
@@ -160,12 +184,13 @@ PRESETS = {
     # exactly the configuration that was trained and evaluated in the 2-core CPU sandbox (reference numbers in README)
     "sandbox": dict(data="synthetic", l_ctx=30, d_lat=96, heads=4, pred_depth=2, up_steps=1500, up_bs=16, up_lr=1e-3, up_warm=100, n_phys=8,
                     c1=64, c2=128, emb=128, dec_steps=1200, dec_bs=16, d0_bs=6, n_term=6, dec_lr=8e-4, dec_warm=100,
-                    eval_bs=8, chunk=80, js_d2=(1, 2, 4, 8), js_heun=(2, 3, 4), js_stride=4, export_bs=64, log_every=50, ode_solver="euler", j_steps=2, j_train=2),
+                    eval_bs=8, chunk=80, js_d2=(1, 2, 4, 8), js_heun=(2, 3, 4), js_stride=4, export_bs=64, log_every=50, ode_solver="euler", j_steps=2, j_train=2,
+                    select="last", up_val_every=0, gap_n=0, val_n=96, dec_val_n=64, val_stride=3),          # the v2 protocol, as it was run
     # seconds-long sanity run on tiny dummy data: 2 optimisation steps per model, every pipeline stage
-    "smoke": dict(data="dummy", n_years=6, train_years=3, val_years=1, year_len=48, p_year=48.0, l_ctx=6, k_hor=15, d_lat=16, heads=2, pred_depth=1,
+    "smoke": dict(data="dummy", n_years=7, train_years=3, val_years=2, year_len=48, p_year=48.0, l_ctx=6, k_hor=15, d_lat=16, heads=2, pred_depth=1,
                   up_steps=2, up_bs=4, up_warm=1, n_phys=2, c1=8, c2=16, emb=16, dec_steps=2, dec_bs=4, d0_bs=2, n_term=2, dec_warm=1,
                   m_ens=3, date_stride=24, eval_bs=4, chunk=12, n_boot=20, js_d2=(1, 2), js_heun=(2,), js_d1=(2,), js_stride=2, export_bs=64, log_every=1,
-                  val_n=8, dec_val_n=8, lat_reps=1, fig_dpi=60, j_steps=2, j_train=2, k_eval=(1, 7, 20)),
+                  val_n=8, dec_val_n=8, gap_n=8, up_val_every=0, lat_reps=1, fig_dpi=60, j_steps=2, j_train=2, k_eval=(1, 7, 20)),
 }
 
 
@@ -238,12 +263,26 @@ def _build():
     c.dir_prep = os.path.join(c.work, "prep")                                                        # shared by all seeds
     c.dir_data = os.path.abspath(a.data_dir) if a.data_dir else os.path.join(c.work if c.preset == "smoke" else ROOT, "data")
     c.dir_seed = os.path.join(c.work, f"seed{c.seed}")                                               # seed-specific
-    c.dir_runs, c.dir_frozen, c.dir_res, c.dir_logs = (os.path.join(c.dir_seed, s) for s in ("runs", "frozen", "results", "logs"))
-    c.dir_raw = os.path.join(c.dir_res, "raw")
-    c.dir_multi = os.path.join(c.work, "results_multiseed")
+    c.dir_runs, c.dir_frozen, c.dir_logs = (os.path.join(c.dir_seed, s) for s in ("runs", "frozen", "logs"))
     c.era5_file = os.path.join(c.dir_data, "era5_daily_32x64.pt")
     c.era5_legacy = os.path.join(c.dir_data, "era5_daily_5.625deg.npz")                              # v1 file name, still read
+    set_eval_split(c, c.eval_split)
     return c
+
+
+def res_name(split):
+    """Name of the per-seed results folder for an evaluation split: results (test years) / results_val (validation years)."""
+    return "results" if split == "test" else f"results_{split}"
+
+
+def set_eval_split(c, split):
+    """Point the evaluation outputs of config `c` at the folders of `split` (test | val)."""
+    assert split in ("test", "val"), "eval_split must be test or val"
+    c.eval_split, c.res_name = split, res_name(split)
+    c.split_label = "test" if split == "test" else "validation"
+    c.dir_res = os.path.join(c.dir_seed, c.res_name)
+    c.dir_raw = os.path.join(c.dir_res, "raw")
+    c.dir_multi = os.path.join(c.work, "results_multiseed" + ("" if split == "test" else f"_{split}"))
 
 
 C = _build()
