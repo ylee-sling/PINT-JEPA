@@ -1,0 +1,430 @@
+== DATA / UPSTREAM ==
+{'tier': 'tier2_synthetic_generator', 'n_days': 6570, 'n_years': 18, 'n_train_years': 12, 'n_val_years': 2, 'base_year': 0, 'ncal': 365, 'first_day': None, 'last_day': None, 'p_year': 365.25, 'mu_T': 283.3697, 'sig_T': 16.7228, 'sig_A': 3.1385, 'sig_S': 6.656, 'mu_u': 0.8451, 'sig_u': 1.6078, 'mu_v': -0.001, 'sig_v': 2.5756, 'kappa': 1756327.0743, 'inv_tau': 0.1188, 'tau_r_days': 8.4161, 'sig_st': 0.6669, 'sig_dTdt_deseason': 1.8109, 'prior_explained_var': 0.8644, 'sig_grad': [3.436718801690598e-06, 2.1555851458699473e-06, 3.5266248105952425e-06], 'sig_lap': [6.258930520367367e-12, 4.303757609750443e-12, 6.668018318435195e-12], 'sig_temp': 0.002, 'seasonal_amp_areamean': 7.4781}
+upstream final val: {'step': 1499, 'stage': 3, 'jepa': 0.2774, 'data': 0.9162, 'season': 0.0121, 'T_lead01': 0.3868, 'T_lead03': 0.509, 'T_lead05': 0.686, 'T_lead10': 0.8911, 'T_lead15': 0.9427, 'T_lead30': 0.9335, 'temp': 0.7342, 'spat': 1.3797, 'couple': 0.329, 'total': 3.6486}
+seasonal RMSE K: 0.328 train s: 1865.0
+gamma* 0.9 {'encoder_online_tokens': (9.3, 12), 'encoder_ema_tokens': (9.16, 12), 'encoder_online_frame_mean': (2.72, 4), 'rollout_lead01_tokens': (7.92, 11), 'rollout_lead01_frame_mean': (2.03, 3), 'rollout_lead05_tokens': (6.75, 9), 'rollout_lead05_frame_mean': (2.0, 3), 'rollout_lead10_tokens': (6.22, 7), 'rollout_lead10_frame_mean': (2.0, 3), 'rollout_lead15_tokens': (6.04, 7), 'rollout_lead15_frame_mean': (2.01, 3), 'rollout_lead20_tokens': (5.96, 7), 'rollout_lead20_frame_mean': (2.02, 3), 'rollout_lead30_tokens': (5.9, 7), 'rollout_lead30_frame_mean': (2.02, 3)}
+jepa mse by lead: [0.152, 0.257, 0.277, 0.285, 0.292, 0.291] target var 0.249
+decoder training: {'conly': (1200, 1131.0, [1199, 0.4012]), 'd0': (1200, 930.4, [1199, 0.8326]), 'd1': (1200, 1069.2, [1199, 0.4254]), 'd2': (1200, 1159.1, [1199, 0.4003]), 'd2cn': (1200, 1278.6, [1199, 0.5099]), 'd3_anchor': (1200, 2763.0, [1199, 0.4817]), 'planb': (1200, 1154.3, [1199, 0.4092])}
+
+== samplers == {'d1': {'solver': 'euler', 'steps': 2}, 'zonly': {'solver': 'euler', 'steps': 2}, 'd2': {'solver': 'euler', 'steps': 2}, 'conly': {'solver': 'euler', 'steps': 2}, 'd3_anchor': {'solver': 'heun', 'steps': 3}, 'd2cn': {'solver': 'euler', 'steps': 2}, 'planb': {'solver': 'euler', 'steps': 2}, 'd2@heun3': {'solver': 'heun', 'steps': 3}} | default: euler 2
+
+== EXP1 skill (RMSE / CRPS / ACC / SSR by bin) ==
+clim      d01_05: 3.04 2.02 0.00   n/a | d06_15: 3.04 2.02 0.00   n/a | d16_30: 3.03 2.01 0.00   n/a | lt_acc 0.00 lt_rmse 1.86 | uv rmse d01_05 2.16
+climens   d01_05: 3.17 1.40 -0.00 1.01 | d06_15: 3.17 1.40 -0.01 1.01 | d16_30: 3.17 1.40 -0.01 1.01 | lt_acc 0.00 lt_rmse 1.92 | uv rmse d01_05 2.26
+persist   d01_05: 3.18 1.87 0.44   n/a | d06_15: 3.97 2.48 0.15   n/a | d16_30: 4.03 2.57 0.12   n/a | lt_acc 0.18 lt_rmse 3.24 | uv rmse d01_05 2.71
+d0lite    d01_05: 2.26 1.45 0.67   n/a | d06_15: 2.88 1.86 0.30   n/a | d16_30: 2.99 1.97 0.16   n/a | lt_acc 0.26 lt_rmse 1.79 | uv rmse d01_05 1.92
+d0        d01_05: 1.85 1.19 0.78   n/a | d06_15: 2.82 1.82 0.34   n/a | d16_30: 2.99 1.96 0.17   n/a | lt_acc 0.27 lt_rmse 1.79 | uv rmse d01_05 1.75
+d1        d01_05: 1.94 1.09 0.76 0.16 | d06_15: 3.01 1.88 0.18 0.10 | d16_30: 3.07 1.93 0.07 0.10 | lt_acc 0.11 lt_rmse 1.91 | uv rmse d01_05 1.87
+zonly     d01_05: 2.40 1.41 0.66 0.17 | d06_15: 3.01 1.88 0.18 0.10 | d16_30: 3.07 1.93 0.07 0.10 | lt_acc 0.11 lt_rmse 1.91 | uv rmse d01_05 2.00
+d2        d01_05: 1.79 1.00 0.79 0.18 | d06_15: 2.99 1.80 0.24 0.14 | d16_30: 3.24 1.98 0.02 0.13 | lt_acc 0.03 lt_rmse 2.17 | uv rmse d01_05 1.75
+conly     d01_05: 1.81 1.01 0.79 0.18 | d06_15: 3.03 1.85 0.21 0.14 | d16_30: 3.31 2.09 -0.00 0.13 | lt_acc -0.01 lt_rmse 2.27 | uv rmse d01_05 1.76
+d3_anchor d01_05: 1.78 0.86 0.80 0.40 | d06_15: 2.97 1.58 0.25 0.29 | d16_30: 3.19 1.73 0.06 0.28 | lt_acc 0.09 lt_rmse 2.09 | uv rmse d01_05 1.73
+d2cn      d01_05: 1.74 0.91 0.81 0.24 | d06_15: 2.99 1.68 0.25 0.21 | d16_30: 3.25 1.88 0.04 0.20 | lt_acc 0.05 lt_rmse 2.19 | uv rmse d01_05 1.72
+planb     d01_05: 1.67 0.89 0.82 0.23 | d06_15: 3.04 1.73 0.27 0.21 | d16_30: 3.44 2.05 0.04 0.21 | lt_acc 0.05 lt_rmse 2.45 | uv rmse d01_05 1.69
+d2@heun3  d01_05: 1.75 0.82 0.80 0.56 | d06_15: 3.00 1.52 0.25 0.40 | d16_30: 3.26 1.70 0.03 0.37 | lt_acc 0.05 lt_rmse 2.19 | uv rmse d01_05 1.73
+lead-1 RMSE: {'clim': 3.0439, 'climens': 3.1741, 'persist': 1.7666, 'd0lite': 1.9428, 'd0': 1.3511, 'd1': 0.84, 'zonly': 2.2193, 'd2': 0.7688, 'conly': 0.7751, 'd3_anchor': 0.8194, 'd2cn': 0.7526, 'planb': 0.6983, 'd2@heun3': 0.7601}
+
+== EXP1 spatial (first / last bin) ==
+climens   grad ratio mem 0.95/0.95 ensmean 0.30 | HF k>=10 mem 0.76/0.80 k4-9 0.94 k1-3 0.95 | SGE mem 4.79 ensmean 3.61 | SLE mem 8.59 ensmean 6.57
+d0lite    grad ratio mem 0.37/0.15 ensmean 0.15 | HF k>=10 mem 0.12/0.04 k4-9 0.01 k1-3 0.06 | SGE mem 3.45 ensmean 3.45 | SLE mem 6.35 ensmean 6.35
+d0        grad ratio mem 0.65/0.15 ensmean 0.15 | HF k>=10 mem 0.13/0.05 k4-9 0.01 k1-3 0.06 | SGE mem 3.45 ensmean 3.45 | SLE mem 6.39 ensmean 6.39
+d1        grad ratio mem 0.63/0.18 ensmean 0.15 | HF k>=10 mem 0.22/0.09 k4-9 0.01 k1-3 0.03 | SGE mem 3.48 ensmean 3.47 | SLE mem 6.55 ensmean 6.42
+zonly     grad ratio mem 0.31/0.18 ensmean 0.15 | HF k>=10 mem 0.16/0.09 k4-9 0.01 k1-3 0.03 | SGE mem 3.48 ensmean 3.47 | SLE mem 6.55 ensmean 6.42
+d2        grad ratio mem 0.71/0.28 ensmean 0.25 | HF k>=10 mem 0.27/0.10 k4-9 0.02 k1-3 0.05 | SGE mem 3.57 ensmean 3.54 | SLE mem 6.64 ensmean 6.49
+conly     grad ratio mem 0.70/0.26 ensmean 0.23 | HF k>=10 mem 0.26/0.10 k4-9 0.02 k1-3 0.04 | SGE mem 3.55 ensmean 3.53 | SLE mem 6.64 ensmean 6.48
+d3_anchor grad ratio mem 0.77/0.39 ensmean 0.28 | HF k>=10 mem 0.61/0.46 k4-9 0.05 k1-3 0.10 | SGE mem 3.67 ensmean 3.56 | SLE mem 7.31 ensmean 6.55
+d2cn      grad ratio mem 0.73/0.36 ensmean 0.28 | HF k>=10 mem 0.34/0.21 k4-9 0.05 k1-3 0.07 | SGE mem 3.65 ensmean 3.57 | SLE mem 6.74 ensmean 6.50
+planb     grad ratio mem 0.79/0.40 ensmean 0.35 | HF k>=10 mem 0.29/0.12 k4-9 0.06 k1-3 0.10 | SGE mem 3.70 ensmean 3.63 | SLE mem 6.78 ensmean 6.56
+d2@heun3  grad ratio mem 0.85/0.56 ensmean 0.32 | HF k>=10 mem 3.47/3.32 k4-9 0.13 k1-3 0.12 | SGE mem 3.93 ensmean 3.60 | SLE mem 13.86 ensmean 7.55
+
+== EXP1 seams ==
+climens   ratio B 1.01 I 1.01 excess 1.00 CI [0.9981, 1.0121] | incerr B 2.53 I 2.52 ratio 1.00 | sharp B 1.05 I 1.02 | ctx->d1 2.43
+persist   ratio B 0.07 I 0.07 excess 1.00 CI [0.9965, 1.0034] | incerr B 1.78 I 1.78 ratio 1.00 | sharp B 0.00 I 0.00 | ctx->d1 0.07
+d0lite    ratio B 0.08 I 0.09 excess 0.92 CI [0.9099, 0.9322] | incerr B 1.77 I 1.77 ratio 1.00 | sharp B 0.00 I 0.00 | ctx->d1 1.25
+d0        ratio B 0.18 I 0.22 excess 0.81 CI [0.7982, 0.8161] | incerr B 1.75 I 1.73 ratio 1.02 | sharp B 0.05 I 0.09 | ctx->d1 1.06
+d1        ratio B 0.48 I 0.28 excess 1.73 CI [1.6691, 1.7815] | incerr B 1.94 I 1.74 ratio 1.11 | sharp B 1.80 I 0.55 | ctx->d1 0.82
+zonly     ratio B 0.44 I 0.18 excess 2.37 CI [2.2605, 2.4559] | incerr B 1.92 I 1.79 ratio 1.08 | sharp B 1.77 I 0.51 | ctx->d1 1.31
+d2        ratio B 0.28 I 0.32 excess 0.88 CI [0.8696, 0.8935] | incerr B 1.78 I 1.72 ratio 1.03 | sharp B 0.79 I 0.60 | ctx->d1 0.86
+conly     ratio B 0.28 I 0.32 excess 0.87 CI [0.8597, 0.8832] | incerr B 1.78 I 1.72 ratio 1.03 | sharp B 0.77 I 0.59 | ctx->d1 0.86
+d3_anchor ratio B 0.49 I 0.45 excess 1.08 CI [1.0737, 1.0891] | incerr B 1.91 I 1.82 ratio 1.05 | sharp B 2.87 I 1.90 | ctx->d1 0.85
+d2cn      ratio B 0.33 I 0.36 excess 0.92 CI [0.9151, 0.9304] | incerr B 1.81 I 1.75 ratio 1.04 | sharp B 0.62 I 0.44 | ctx->d1 0.86
+planb     ratio B 0.39 I 0.40 excess 0.98 CI [0.9679, 0.9834] | incerr B 1.81 I 1.73 ratio 1.05 | sharp B 1.01 I 0.65 | ctx->d1 0.94
+d2@heun3  ratio B 0.69 I 0.67 excess 1.04 CI [1.033, 1.043] | incerr B 2.11 I 2.00 ratio 1.05 | sharp B 5.70 I 5.69 | ctx->d1 1.05
+
+== EXP1 residual ==
+climens   {'spearman_within_forecast_mean': 0.3284, 'spearman_within_forecast_se': 0.0129, 'spearman_pooled': 0.2657, 'pearson_pooled': 0.1394, 'spearman_member_residual_vs_member_extreme_area': 0.3833, 'member_residual_rms_top5pct_extreme_blocks': 1.6342, 'member_residual_rms_other_blocks': 1.6401, 'member_rmse_top5pct_extreme_blocks_K': 4.3917, 'member_rmse_other_blocks_K': 4.2844} 
+          res by block mem/true: [3.1648, 1.0423, 1.0413, 1.002, 1.0405, 1.0447] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 0.9349, 'rmse_selected_by_block_K': [3.6114, 4.0919, 4.0926, 4.0999, 4.0865, 4.0572], 'rmse_mean_member_by_block_K': [4.2875, 4.2947, 4.2941, 4.2872, 4.2882, 4.2871], 'extreme_area_selected_over_mean_member': 0.7189, 'extreme_area_selected_over_truth': 0.6993, 'extreme_area_mean_member_over_truth': 0.9728, 'abs_z_selected_over_mean_member': 0.9251}
+d0lite    {} 
+          res by block mem/true: [1.6493, 0.5919, 0.5183, 0.4911, 0.4838, 0.4854] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: None
+d0        {} 
+          res by block mem/true: [1.2447, 0.5782, 0.4702, 0.4455, 0.4413, 0.423] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: None
+d1        {'spearman_within_forecast_mean': -0.0298, 'spearman_within_forecast_se': 0.0114, 'spearman_pooled': 0.3342, 'pearson_pooled': 0.3125, 'spearman_member_residual_vs_member_extreme_area': -0.0148, 'member_residual_rms_top5pct_extreme_blocks': 0.8123, 'member_residual_rms_other_blocks': 0.8061, 'member_rmse_top5pct_extreme_blocks_K': 3.2168, 'member_rmse_other_blocks_K': 2.8852} 
+          res by block mem/true: [0.7189, 1.0002, 0.7555, 0.7903, 0.7557, 0.7635] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 1.0006, 'rmse_selected_by_block_K': [1.9566, 2.9642, 3.0701, 3.0638, 3.0976, 3.0982], 'rmse_mean_member_by_block_K': [1.958, 2.9657, 3.0682, 3.0611, 3.0948, 3.0926], 'extreme_area_selected_over_mean_member': 1.0101, 'extreme_area_selected_over_truth': 0.3817, 'extreme_area_mean_member_over_truth': 0.3779, 'abs_z_selected_over_mean_member': 1.0066}
+zonly     {'spearman_within_forecast_mean': 0.044, 'spearman_within_forecast_se': 0.0109, 'spearman_pooled': -0.1519, 'pearson_pooled': -0.3781, 'spearman_member_residual_vs_member_extreme_area': -0.0309, 'member_residual_rms_top5pct_extreme_blocks': 1.0571, 'member_residual_rms_other_blocks': 1.0132, 'member_rmse_top5pct_extreme_blocks_K': 3.2817, 'member_rmse_other_blocks_K': 2.9436} 
+          res by block mem/true: [1.7506, 0.8339, 0.7555, 0.7903, 0.7557, 0.7635] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 0.9992, 'rmse_selected_by_block_K': [2.3992, 2.9628, 3.0701, 3.0638, 3.0976, 3.0982], 'rmse_mean_member_by_block_K': [2.4289, 2.9657, 3.0682, 3.0611, 3.0948, 3.0926], 'extreme_area_selected_over_mean_member': 1.0152, 'extreme_area_selected_over_truth': 0.3555, 'extreme_area_mean_member_over_truth': 0.3502, 'abs_z_selected_over_mean_member': 1.0091}
+d2        {'spearman_within_forecast_mean': -0.0105, 'spearman_within_forecast_se': 0.0104, 'spearman_pooled': -0.2738, 'pearson_pooled': -0.511, 'spearman_member_residual_vs_member_extreme_area': -0.0236, 'member_residual_rms_top5pct_extreme_blocks': 0.6017, 'member_residual_rms_other_blocks': 0.587, 'member_rmse_top5pct_extreme_blocks_K': 3.2746, 'member_rmse_other_blocks_K': 2.966} 
+          res by block mem/true: [0.7031, 0.579, 0.556, 0.553, 0.556, 0.559] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 1.0002, 'rmse_selected_by_block_K': [1.8178, 2.8703, 3.159, 3.229, 3.269, 3.2777], 'rmse_mean_member_by_block_K': [1.8182, 2.8649, 3.1592, 3.2321, 3.2683, 3.277], 'extreme_area_selected_over_mean_member': 1.005, 'extreme_area_selected_over_truth': 0.5249, 'extreme_area_mean_member_over_truth': 0.5223, 'abs_z_selected_over_mean_member': 1.0063}
+conly     {'spearman_within_forecast_mean': 0.0008, 'spearman_within_forecast_se': 0.0108, 'spearman_pooled': -0.3136, 'pearson_pooled': -0.5333, 'spearman_member_residual_vs_member_extreme_area': -0.0004, 'member_residual_rms_top5pct_extreme_blocks': 0.6064, 'member_residual_rms_other_blocks': 0.5938, 'member_rmse_top5pct_extreme_blocks_K': 3.3981, 'member_rmse_other_blocks_K': 3.0167} 
+          res by block mem/true: [0.7138, 0.5855, 0.5625, 0.5583, 0.5605, 0.5639] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 0.9996, 'rmse_selected_by_block_K': [1.8288, 2.9021, 3.2062, 3.2963, 3.3405, 3.3496], 'rmse_mean_member_by_block_K': [1.8314, 2.8971, 3.2085, 3.2954, 3.3426, 3.3562], 'extreme_area_selected_over_mean_member': 0.9998, 'extreme_area_selected_over_truth': 0.6276, 'extreme_area_mean_member_over_truth': 0.6278, 'abs_z_selected_over_mean_member': 1.0001}
+d3_anchor {'spearman_within_forecast_mean': 0.0264, 'spearman_within_forecast_se': 0.0107, 'spearman_pooled': -0.2879, 'pearson_pooled': -0.4059, 'spearman_member_residual_vs_member_extreme_area': 0.077, 'member_residual_rms_top5pct_extreme_blocks': 1.317, 'member_residual_rms_other_blocks': 1.3166, 'member_rmse_top5pct_extreme_blocks_K': 3.3185, 'member_rmse_other_blocks_K': 3.0065} 
+          res by block mem/true: [1.4009, 1.3279, 1.2934, 1.2907, 1.2904, 1.2896] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 0.9966, 'rmse_selected_by_block_K': [1.883, 2.9368, 3.1917, 3.2439, 3.2827, 3.2862], 'rmse_mean_member_by_block_K': [1.8885, 2.9387, 3.203, 3.2595, 3.2918, 3.3025], 'extreme_area_selected_over_mean_member': 0.9626, 'extreme_area_selected_over_truth': 0.6047, 'extreme_area_mean_member_over_truth': 0.6282, 'abs_z_selected_over_mean_member': 0.9889}
+d2cn      {'spearman_within_forecast_mean': 0.0016, 'spearman_within_forecast_se': 0.0102, 'spearman_pooled': -0.2775, 'pearson_pooled': -0.4713, 'spearman_member_residual_vs_member_extreme_area': -0.0004, 'member_residual_rms_top5pct_extreme_blocks': 0.7463, 'member_residual_rms_other_blocks': 0.736, 'member_rmse_top5pct_extreme_blocks_K': 3.3233, 'member_rmse_other_blocks_K': 2.9952} 
+          res by block mem/true: [0.8401, 0.7273, 0.7103, 0.7063, 0.7094, 0.7102] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 0.9983, 'rmse_selected_by_block_K': [1.7826, 2.8788, 3.1986, 3.2739, 3.2922, 3.3182], 'rmse_mean_member_by_block_K': [1.7818, 2.8766, 3.197, 3.2801, 3.3136, 3.323], 'extreme_area_selected_over_mean_member': 0.9997, 'extreme_area_selected_over_truth': 0.3875, 'extreme_area_mean_member_over_truth': 0.3877, 'abs_z_selected_over_mean_member': 0.999}
+planb     {'spearman_within_forecast_mean': 0.0324, 'spearman_within_forecast_se': 0.0102, 'spearman_pooled': -0.3125, 'pearson_pooled': -0.5382, 'spearman_member_residual_vs_member_extreme_area': 0.0622, 'member_residual_rms_top5pct_extreme_blocks': 0.6715, 'member_residual_rms_other_blocks': 0.6607, 'member_rmse_top5pct_extreme_blocks_K': 3.4326, 'member_rmse_other_blocks_K': 3.1174} 
+          res by block mem/true: [0.791, 0.6517, 0.627, 0.6209, 0.6249, 0.6274] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 0.9971, 'rmse_selected_by_block_K': [1.6967, 2.8699, 3.2952, 3.4363, 3.5082, 3.5354], 'rmse_mean_member_by_block_K': [1.7003, 2.8706, 3.3076, 3.447, 3.5165, 3.5513], 'extreme_area_selected_over_mean_member': 0.9824, 'extreme_area_selected_over_truth': 0.8498, 'extreme_area_mean_member_over_truth': 0.865, 'abs_z_selected_over_mean_member': 0.9938}
+d2@heun3  {'spearman_within_forecast_mean': 0.0235, 'spearman_within_forecast_se': 0.0098, 'spearman_pooled': -0.0644, 'pearson_pooled': -0.1051, 'spearman_member_residual_vs_member_extreme_area': 0.0383, 'member_residual_rms_top5pct_extreme_blocks': 2.6109, 'member_residual_rms_other_blocks': 2.5947, 'member_rmse_top5pct_extreme_blocks_K': 3.4191, 'member_rmse_other_blocks_K': 3.1383} 
+          res by block mem/true: [2.6198, 2.6034, 2.5891, 2.5825, 2.5855, 2.591] [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042] 
+          bestofM: {'rmse_selected_over_mean_member': 0.9995, 'rmse_selected_by_block_K': [1.9584, 3.0315, 3.3427, 3.4061, 3.4441, 3.4536], 'rmse_mean_member_by_block_K': [1.9666, 3.0318, 3.3355, 3.4035, 3.4442, 3.4663], 'extreme_area_selected_over_mean_member': 0.9875, 'extreme_area_selected_over_truth': 0.8664, 'extreme_area_mean_member_over_truth': 0.8774, 'abs_z_selected_over_mean_member': 0.9955}
+truth: {'truth_residual_rms_by_block': [1.0032, 1.0045, 1.0048, 1.0034, 1.0029, 1.0042], 'truth_residual_rms_by_pair': [0.9985, 1.0005, 0.9985, 1.0037, 1.005, 1.0075, 1.0023, 1.0018, 1.0028, 0.9987, 1.0032, 1.0034, 1.0064, 1.0008, 1.0004, 1.0016, 0.998, 1.0012, 1.0018, 1.0048, 0.9992, 1.0014, 1.0041, 0.9987, 1.0014, 1.0031, 1.006, 0.9978, 0.9994, 1.0054], 'truth_residual_rms_top5pct_extreme_blocks': 1.1197, 'truth_residual_rms_other_blocks': 1.0037, 'truth_residual_spearman_vs_extreme_area': 0.462, 'truth_pointwise_residual_rms_inside_ext_cells': 1.1434, 'truth_pointwise_residual_rms_outside_ext_cells': 1.0008, 'truth_pointwise_residual_ratio_ext': 1.1425, 'truth_pointwise_residual_rms_inside_sharp_cells': 1.7721, 'truth_pointwise_residual_rms_outside_sharp_cells': 0.9992, 'truth_pointwise_residual_ratio_sharp': 1.7736}
+
+== EXP1 tails ==
+climens   d01_05: cold 0.89 warm 1.09 BSS c -0.060 w -0.079 | d06_15: cold 0.89 warm 1.08 BSS c -0.060 w -0.078 | d16_30: cold 0.89 warm 1.09 BSS c -0.061 w -0.079
+d0lite    d01_05: cold 0.46 warm 0.40 BSS c 0.004 w -0.048 | d06_15: cold 0.14 warm 0.14 BSS c -0.063 w -0.099 | d16_30: cold 0.07 warm 0.10 BSS c -0.084 w -0.128
+d0        d01_05: cold 0.53 warm 0.47 BSS c 0.053 w 0.002 | d06_15: cold 0.11 warm 0.13 BSS c -0.060 w -0.068 | d16_30: cold 0.03 warm 0.08 BSS c -0.069 w -0.088
+d1        d01_05: cold 0.40 warm 0.50 BSS c 0.157 w 0.085 | d06_15: cold 0.13 warm 0.42 BSS c -0.060 w -0.224 | d16_30: cold 0.12 warm 0.40 BSS c -0.068 w -0.224
+zonly     d01_05: cold 0.29 warm 0.26 BSS c 0.031 w -0.045 | d06_15: cold 0.13 warm 0.42 BSS c -0.060 w -0.224 | d16_30: cold 0.12 warm 0.40 BSS c -0.068 w -0.224
+d2        d01_05: cold 0.55 warm 0.54 BSS c 0.164 w 0.117 | d06_15: cold 0.28 warm 0.43 BSS c -0.122 w -0.209 | d16_30: cold 0.33 warm 0.47 BSS c -0.205 w -0.266
+conly     d01_05: cold 0.51 warm 0.56 BSS c 0.174 w 0.088 | d06_15: cold 0.28 warm 0.54 BSS c -0.120 w -0.289 | d16_30: cold 0.46 warm 0.74 BSS c -0.307 w -0.446
+d3_anchor d01_05: cold 0.87 warm 0.93 BSS c 0.281 w 0.249 | d06_15: cold 0.47 warm 0.60 BSS c -0.010 w -0.004 | d16_30: cold 0.38 warm 0.54 BSS c -0.073 w -0.060
+d2cn      d01_05: cold 0.65 warm 0.53 BSS c 0.224 w 0.210 | d06_15: cold 0.27 warm 0.28 BSS c -0.082 w -0.053 | d16_30: cold 0.27 warm 0.31 BSS c -0.147 w -0.111
+planb     d01_05: cold 0.77 warm 0.69 BSS c 0.240 w 0.191 | d06_15: cold 0.61 warm 0.54 BSS c -0.222 w -0.176 | d16_30: cold 0.78 warm 1.02 BSS c -0.458 w -0.541
+d2@heun3  d01_05: cold 1.04 warm 1.05 BSS c 0.257 w 0.218 | d06_15: cold 0.64 warm 0.77 BSS c -0.047 w -0.058 | d16_30: cold 0.55 warm 0.77 BSS c -0.134 w -0.127
+
+== EXP1 bootstrap ==
+d1_minus_d0        d01_05: crps -0.100 [-0.1183, -0.0794] rmse 0.085 [0.0578, 0.117] acc -0.027 [-0.0351, -0.0194] | d06_15: crps 0.056 [0.0244, 0.0889] rmse 0.183 [0.1461, 0.2208] acc -0.165 [-0.1945, -0.1379] | d16_30: crps -0.031 [-0.0548, -0.004] rmse 0.081 [0.0523, 0.1097] acc -0.095 [-0.1285, -0.0614]
+d2_minus_d0        d01_05: crps -0.188 [-0.2057, -0.1674] rmse -0.059 [-0.0815, -0.0324] acc 0.011 [0.0048, 0.0176] | d06_15: crps -0.024 [-0.0567, 0.0107] rmse 0.169 [0.1268, 0.2114] acc -0.107 [-0.1415, -0.072] | d16_30: crps 0.026 [-0.0092, 0.0668] rmse 0.247 [0.2055, 0.2875] acc -0.142 [-0.1902, -0.0944]
+d2_minus_d1        d01_05: crps -0.088 [-0.0941, -0.0807] rmse -0.144 [-0.156, -0.1309] acc 0.038 [0.0346, 0.0421] | d06_15: crps -0.080 [-0.0915, -0.0685] rmse -0.014 [-0.0329, 0.0043] acc 0.058 [0.0385, 0.0781] | d16_30: crps 0.057 [0.0355, 0.0768] rmse 0.166 [0.1416, 0.1885] acc -0.047 [-0.0721, -0.0245]
+zonly_minus_d0     d01_05: crps 0.220 [0.1993, 0.241] rmse 0.549 [0.5158, 0.5831] acc -0.125 [-0.1362, -0.1156] | d06_15: crps 0.056 [0.0244, 0.0889] rmse 0.183 [0.1461, 0.2208] acc -0.165 [-0.1945, -0.1379] | d16_30: crps -0.031 [-0.0548, -0.004] rmse 0.081 [0.0523, 0.1097] acc -0.095 [-0.1285, -0.0614]
+d2cn_minus_d2      d01_05: crps -0.091 [-0.1007, -0.0829] rmse -0.053 [-0.0641, -0.0423] acc 0.013 [0.0098, 0.0162] | d06_15: crps -0.118 [-0.1319, -0.1057] rmse -0.006 [-0.0215, 0.0092] acc 0.017 [0.0067, 0.0267] | d16_30: crps -0.102 [-0.1116, -0.0913] rmse 0.014 [-0.0008, 0.0311] acc 0.013 [0.0018, 0.0233]
+d0_minus_d0lite    d01_05: crps -0.258 [-0.2716, -0.2441] rmse -0.406 [-0.4332, -0.3814] acc 0.115 [0.1056, 0.126] | d06_15: crps -0.045 [-0.0518, -0.0372] rmse -0.055 [-0.0649, -0.0435] acc 0.045 [0.0342, 0.0567] | d16_30: crps -0.011 [-0.0164, -0.005] rmse -0.002 [-0.0081, 0.0048] acc 0.006 [-0.0064, 0.0172]
+d2_minus_conly     d01_05: crps -0.009 [-0.0143, -0.0036] rmse -0.013 [-0.0192, -0.0066] acc 0.004 [0.0016, 0.0057] | d06_15: crps -0.059 [-0.0764, -0.0436] rmse -0.042 [-0.0641, -0.0225] acc 0.027 [0.0175, 0.0369] | d16_30: crps -0.106 [-0.1352, -0.0811] rmse -0.074 [-0.1094, -0.0424] acc 0.026 [0.0162, 0.0349]
+d2_minus_zonly     d01_05: crps -0.408 [-0.4252, -0.3884] rmse -0.607 [-0.6351, -0.5801] acc 0.136 [0.1256, 0.1494] | d06_15: crps -0.080 [-0.0915, -0.0685] rmse -0.014 [-0.0329, 0.0043] acc 0.058 [0.0385, 0.0781] | d16_30: crps 0.057 [0.0355, 0.0768] rmse 0.166 [0.1416, 0.1885] acc -0.047 [-0.0721, -0.0245]
+planb_minus_d2     d01_05: crps -0.114 [-0.1255, -0.1024] rmse -0.130 [-0.1499, -0.1103] acc 0.031 [0.0268, 0.0347] | d06_15: crps -0.062 [-0.0824, -0.0424] rmse 0.048 [0.0148, 0.0818] acc 0.035 [0.0166, 0.0537] | d16_30: crps 0.066 [0.0421, 0.0896] rmse 0.208 [0.1696, 0.2495] acc 0.015 [-0.0089, 0.0386]
+d3_anchor_minus_d0 d01_05: crps -0.327 [-0.3375, -0.3136] rmse -0.077 [-0.0912, -0.0607] acc 0.015 [0.0106, 0.0188] | d06_15: crps -0.241 [-0.2569, -0.2251] rmse 0.152 [0.1253, 0.1774] acc -0.095 [-0.1185, -0.0704] | d16_30: crps -0.228 [-0.2449, -0.2077] rmse 0.197 [0.1722, 0.2222] acc -0.105 [-0.1441, -0.0675]
+d3_anchor_minus_d2 d01_05: crps -0.139 [-0.152, -0.1269] rmse -0.018 [-0.0346, -0.0032] acc 0.003 [-0.0001, 0.0076] | d06_15: crps -0.217 [-0.2401, -0.1938] rmse -0.017 [-0.0401, 0.0054] acc 0.013 [-0.0031, 0.0283] | d16_30: crps -0.254 [-0.2791, -0.229] rmse -0.050 [-0.073, -0.0234] acc 0.037 [0.0221, 0.0518]
+d3_anchor_minus_climens d01_05: crps -0.535 [-0.5639, -0.5044] rmse -1.391 [-1.4585, -1.3143] acc 0.800 [0.7671, 0.8322] | d06_15: crps 0.179 [0.1545, 0.2036] rmse -0.200 [-0.2426, -0.1547] acc 0.256 [0.2171, 0.2926] | d16_30: crps 0.333 [0.3034, 0.3569] rmse 0.021 [-0.0184, 0.0594] acc 0.070 [0.0289, 0.1087]
+d3_anchor_minus_d2cn d01_05: crps -0.047 [-0.0529, -0.042] rmse 0.035 [0.0268, 0.0426] acc -0.009 [-0.0112, -0.0073] | d06_15: crps -0.099 [-0.111, -0.0866] rmse -0.011 [-0.0237, 0.0012] acc -0.004 [-0.0131, 0.0055] | d16_30: crps -0.152 [-0.1725, -0.1336] rmse -0.064 [-0.0787, -0.0491] acc 0.024 [0.0131, 0.0351]
+d3_anchor_minus_d2@heun3 d01_05: crps 0.045 [0.0382, 0.0503] rmse 0.022 [0.009, 0.0332] acc -0.006 [-0.0088, -0.0033] | d06_15: crps 0.061 [0.0531, 0.0701] rmse -0.022 [-0.0361, -0.0066] acc -0.001 [-0.0104, 0.0086] | d16_30: crps 0.025 [0.0155, 0.0352] rmse -0.074 [-0.0881, -0.0603] acc 0.026 [0.0164, 0.0356]
+d3_anchor_minus_d0lite d01_05: crps -0.585 [-0.6021, -0.5638] rmse -0.483 [-0.5112, -0.4536] acc 0.130 [0.1189, 0.1422] | d06_15: crps -0.286 [-0.3024, -0.2677] rmse 0.097 [0.0696, 0.1234] acc -0.050 [-0.0778, -0.02] | d16_30: crps -0.239 [-0.2567, -0.216] rmse 0.195 [0.1688, 0.2225] acc -0.099 [-0.1408, -0.0603]
+d2@heun3_minus_d2  d01_05: crps -0.184 [-0.195, -0.1732] rmse -0.040 [-0.0494, -0.0305] acc 0.010 [0.0069, 0.0127] | d06_15: crps -0.278 [-0.3023, -0.2563] rmse 0.004 [-0.0149, 0.0216] acc 0.013 [0.0018, 0.0264] | d16_30: crps -0.279 [-0.3043, -0.255] rmse 0.024 [0.0052, 0.043] acc 0.011 [0.0001, 0.0219]
+
+== latency == {'upstream_rollout_ms': 27.679656999680446, 'd0lite_decode_ms': 4.0649699985806365, 'd0_matched_ms': 109.54748599942832, 'd2_J1_M1_ms': 50.63304799841717, 'd2_J1_M1_net_evals': 6, 'd2_J1_M10_ms': 263.07707900014066, 'd2_J1_M10_net_evals': 6, 'd2_J2_M1_ms': 99.29604800163361, 'd2_J2_M1_net_evals': 12, 'd2_J2_M10_ms': 522.5471230005496, 'd2_J2_M10_net_evals': 12, 'd2_J4_M1_ms': 196.47579299999052, 'd2_J4_M1_net_evals': 24, 'd2_J4_M10_ms': 1043.8552429986885, 'd2_J4_M10_net_evals': 24, 'd2_J8_M1_ms': 396.7104820003442, 'd2_J8_M1_net_evals': 48, 'd2_J8_M10_ms': 2342.453717999888, 'd2_J8_M10_net_evals': 48, 'd0_matched_net_evals': 30, 'threads': 2}
+
+== ODE sweep (J<n> = Euler n steps, H<n> = Heun n steps) ==
+d1    J2  d01_05: rmse 1.92 crps 1.08 ssr 0.16 grad 0.64 hf 0.22 res 0.70 cold 0.41 | d06_15: rmse 3.00 crps 1.87 ssr 0.10 grad 0.19 hf 0.10 res 0.74 cold 0.12 | d16_30: rmse 3.07 crps 1.92 ssr 0.10 grad 0.18 hf 0.09 res 0.68 cold 0.11 | seam B 0.48 I 0.28 exc 1.74 sharpB 1.81 sharpI 0.55 | lt_acc 0.11 lt_rmse 1.91 | 73.8s
+d1    J8  d01_05: rmse 1.78 crps 0.83 ssr 0.56 grad 0.82 hf 2.10 res 2.12 cold 0.80 | d06_15: rmse 2.94 crps 1.50 ssr 0.40 grad 0.49 hf 2.07 res 2.29 cold 0.40 | d16_30: rmse 3.06 crps 1.59 ssr 0.40 grad 0.48 hf 1.96 res 2.25 cold 0.37 | seam B 1.00 I 0.60 exc 1.66 sharpB 6.84 sharpI 3.49 | lt_acc 0.16 lt_rmse 1.87 | 250.5s
+d2    J1  d01_05: rmse 2.04 crps 1.03 ssr 1.28 grad 1.58 hf 54.70 res 10.14 cold 2.80 | d06_15: rmse 3.08 crps 1.54 ssr 0.90 grad 1.49 hf 59.72 res 10.56 cold 2.66 | d16_30: rmse 3.28 crps 1.65 ssr 0.85 grad 1.48 hf 56.37 res 10.55 cold 2.71 | seam B 1.79 I 2.00 exc 0.90 sharpB 32.24 sharpI 35.11 | lt_acc 0.05 lt_rmse 2.08 | 31.7s
+d2    J2  d01_05: rmse 1.78 crps 0.99 ssr 0.18 grad 0.72 hf 0.27 res 0.70 cold 0.56 | d06_15: rmse 2.99 crps 1.79 ssr 0.14 grad 0.34 hf 0.11 res 0.56 cold 0.27 | d16_30: rmse 3.23 crps 1.98 ssr 0.13 grad 0.28 hf 0.10 res 0.55 cold 0.32 | seam B 0.28 I 0.32 exc 0.88 sharpB 0.79 sharpI 0.60 | lt_acc 0.03 lt_rmse 2.17 | 55.9s
+d2    J4  d01_05: rmse 1.73 crps 0.86 ssr 0.37 grad 0.79 hf 1.13 res 1.50 cold 0.74 | d06_15: rmse 2.97 crps 1.60 ssr 0.28 grad 0.46 hf 0.99 res 1.43 cold 0.36 | d16_30: rmse 3.23 crps 1.80 ssr 0.26 grad 0.41 hf 0.93 res 1.41 cold 0.34 | seam B 0.46 I 0.48 exc 0.97 sharpB 1.87 sharpI 1.80 | lt_acc 0.04 lt_rmse 2.17 | 121.2s
+d2    J8  d01_05: rmse 1.70 crps 0.78 ssr 0.59 grad 0.87 hf 2.11 res 2.09 cold 0.98 | d06_15: rmse 2.93 crps 1.42 ssr 0.51 grad 0.63 hf 2.05 res 2.05 cold 0.55 | d16_30: rmse 3.18 crps 1.58 ssr 0.48 grad 0.59 hf 1.93 res 2.04 cold 0.44 | seam B 0.72 I 0.67 exc 1.07 sharpB 3.70 sharpI 3.47 | lt_acc 0.08 lt_rmse 2.07 | 253.9s
+d2cn  J1  d01_05: rmse 1.95 crps 0.96 ssr 0.85 grad 0.92 hf 1.18 res 3.16 cold 2.50 | d06_15: rmse 3.02 crps 1.55 ssr 0.70 grad 0.69 hf 1.18 res 3.12 cold 3.01 | d16_30: rmse 3.33 crps 1.74 ssr 0.66 grad 0.67 hf 1.12 res 3.11 cold 3.49 | seam B 0.95 I 0.99 exc 0.96 sharpB 16.42 sharpI 16.41 | lt_acc 0.09 lt_rmse 2.24 | 44.0s
+d2cn  J2  d01_05: rmse 1.72 crps 0.90 ssr 0.24 grad 0.73 hf 0.34 res 0.83 cold 0.67 | d06_15: rmse 2.98 crps 1.67 ssr 0.21 grad 0.40 hf 0.22 res 0.72 cold 0.27 | d16_30: rmse 3.25 crps 1.88 ssr 0.20 grad 0.36 hf 0.20 res 0.70 cold 0.27 | seam B 0.33 I 0.36 exc 0.92 sharpB 0.62 sharpI 0.45 | lt_acc 0.05 lt_rmse 2.20 | 93.5s
+d2cn  J4  d01_05: rmse 1.68 crps 0.78 ssr 0.51 grad 0.78 hf 0.43 res 1.11 cold 0.82 | d06_15: rmse 2.91 crps 1.41 ssr 0.50 grad 0.57 hf 0.34 res 1.04 cold 0.43 | d16_30: rmse 3.15 crps 1.56 ssr 0.50 grad 0.54 hf 0.32 res 1.03 cold 0.34 | seam B 0.61 I 0.55 exc 1.10 sharpB 1.49 sharpI 1.10 | lt_acc 0.10 lt_rmse 2.02 | 150.6s
+d2cn  J8  d01_05: rmse 1.67 crps 0.73 ssr 0.70 grad 0.84 hf 0.52 res 1.33 cold 1.00 | d06_15: rmse 2.88 crps 1.31 ssr 0.71 grad 0.74 hf 0.47 res 1.31 cold 0.71 | d16_30: rmse 3.10 crps 1.42 ssr 0.73 grad 0.73 hf 0.44 res 1.31 cold 0.59 | seam B 0.86 I 0.74 exc 1.16 sharpB 2.51 sharpI 1.67 | lt_acc 0.16 lt_rmse 1.90 | 259.2s
+d3_anchor J1  d01_05: rmse 1.96 crps 0.97 ssr 1.00 grad 0.90 hf 0.97 res 3.57 cold 2.40 | d06_15: rmse 3.04 crps 1.53 ssr 0.85 grad 0.65 hf 0.86 res 3.61 cold 2.20 | d16_30: rmse 3.28 crps 1.67 ssr 0.82 grad 0.64 hf 0.80 res 3.56 cold 2.20 | seam B 1.07 I 1.20 exc 0.89 sharpB 19.77 sharpI 21.38 | lt_acc 0.04 lt_rmse 2.15 | 78.9s
+d3_anchor J2  d01_05: rmse 1.78 crps 0.90 ssr 0.30 grad 0.76 hf 0.54 res 1.17 cold 0.72 | d06_15: rmse 3.08 crps 1.66 ssr 0.25 grad 0.43 hf 0.40 res 1.08 cold 0.40 | d16_30: rmse 3.33 crps 1.84 ssr 0.25 grad 0.44 hf 0.37 res 1.06 cold 0.38 | seam B 0.47 I 0.40 exc 1.17 sharpB 1.48 sharpI 0.78 | lt_acc 0.06 lt_rmse 2.31 | 141.5s
+d3_anchor J4  d01_05: rmse 1.72 crps 0.81 ssr 0.45 grad 0.80 hf 0.59 res 1.26 cold 0.81 | d06_15: rmse 2.94 crps 1.44 ssr 0.47 grad 0.53 hf 0.47 res 1.21 cold 0.38 | d16_30: rmse 3.17 crps 1.56 ssr 0.50 grad 0.54 hf 0.44 res 1.20 cold 0.32 | seam B 0.61 I 0.52 exc 1.16 sharpB 1.53 sharpI 1.14 | lt_acc 0.09 lt_rmse 2.06 | 216.3s
+d3_anchor J8  d01_05: rmse 1.70 crps 0.75 ssr 0.63 grad 0.86 hf 0.65 res 1.41 cold 0.96 | d06_15: rmse 2.89 crps 1.31 ssr 0.69 grad 0.70 hf 0.55 res 1.41 cold 0.60 | d16_30: rmse 3.11 crps 1.42 ssr 0.74 grad 0.72 hf 0.52 res 1.42 cold 0.54 | seam B 0.85 I 0.70 exc 1.22 sharpB 2.40 sharpI 1.60 | lt_acc 0.15 lt_rmse 1.92 | 299.4s
+d3_anchor H2  d01_05: rmse 1.78 crps 0.84 ssr 0.55 grad 0.79 hf 0.64 res 1.65 cold 1.15 | d06_15: rmse 3.00 crps 1.50 ssr 0.42 grad 0.48 hf 0.53 res 1.61 cold 0.81 | d16_30: rmse 3.21 crps 1.64 ssr 0.41 grad 0.47 hf 0.49 res 1.60 cold 0.70 | seam B 0.67 I 0.53 exc 1.24 sharpB 6.50 sharpI 3.37 | lt_acc 0.07 lt_rmse 2.12 | 267.4s
+d3_anchor H3  d01_05: rmse 1.76 crps 0.86 ssr 0.40 grad 0.78 hf 0.61 res 1.40 cold 0.89 | d06_15: rmse 2.96 crps 1.57 ssr 0.29 grad 0.41 hf 0.49 res 1.31 cold 0.47 | d16_30: rmse 3.18 crps 1.73 ssr 0.28 grad 0.39 hf 0.45 res 1.29 cold 0.38 | seam B 0.49 I 0.45 exc 1.08 sharpB 2.86 sharpI 1.91 | lt_acc 0.09 lt_rmse 2.09 | 253.3s
+d3_anchor H4  d01_05: rmse 1.72 crps 0.77 ssr 0.62 grad 0.84 hf 0.65 res 1.47 cold 1.01 | d06_15: rmse 2.91 crps 1.33 ssr 0.67 grad 0.66 hf 0.57 res 1.49 cold 0.71 | d16_30: rmse 3.12 crps 1.43 ssr 0.71 grad 0.68 hf 0.53 res 1.49 cold 0.65 | seam B 0.83 I 0.66 exc 1.26 sharpB 3.38 sharpI 2.07 | lt_acc 0.13 lt_rmse 1.95 | 268.2s
+
+== solver convergence (default evaluation sampler vs the finest sampler of the sweep; rule: |spread/skill difference| <= 0.05 and |CRPS difference| <= 2 % in d16_30, default sampler vs the finest sampler of the sweep ) ==
+d1         J2: ssr 0.10 crps 1.92 lt_acc 0.114 | J8: ssr 0.40 crps 1.59 lt_acc 0.160 | NOT CONVERGED -> raise --j_steps (results at the default sampler are dominated by discretisation error)
+d2         J2: ssr 0.13 crps 1.98 lt_acc 0.032 | J8: ssr 0.48 crps 1.58 lt_acc 0.078 | NOT CONVERGED -> raise --j_steps (results at the default sampler are dominated by discretisation error)
+d2cn       J2: ssr 0.20 crps 1.88 lt_acc 0.049 | J8: ssr 0.73 crps 1.42 lt_acc 0.165 | NOT CONVERGED -> raise --j_steps (results at the default sampler are dominated by discretisation error)
+d3_anchor  J2: ssr 0.25 crps 1.84 lt_acc 0.056 | H4: ssr 0.71 crps 1.43 lt_acc 0.128 | NOT CONVERGED -> raise --j_steps (results at the default sampler are dominated by discretisation error)
+
+== chain diagnostics (long bin) ==  truth lag-block pattern corr: 0.2454 | truth - d0: 0.219
+d0lite           ens-mean lag-block corr 0.98 | member day-to-day change / truth 0.07
+d0               ens-mean lag-block corr 0.96 | member day-to-day change / truth 0.07
+d1               ens-mean lag-block corr 0.95 | member day-to-day change / truth 0.17 | ens mean - d0: 0.67 K (sampling noise 0.09 K), corr with truth - d0 -0.009, corr(ens mean, d0) 0.545
+zonly            ens-mean lag-block corr 0.95 | member day-to-day change / truth 0.17 | ens mean - d0: 0.67 K (sampling noise 0.09 K), corr with truth - d0 -0.009, corr(ens mean, d0) 0.545
+d2               ens-mean lag-block corr 0.96 | member day-to-day change / truth 0.18 | ens mean - d0: 1.12 K (sampling noise 0.13 K), corr with truth - d0 -0.044, corr(ens mean, d0) 0.410
+conly            ens-mean lag-block corr 0.96 | member day-to-day change / truth 0.18 | ens mean - d0: 1.30 K (sampling noise 0.13 K), corr with truth - d0 -0.038, corr(ens mean, d0) 0.281
+d3_anchor        ens-mean lag-block corr 0.94 | member day-to-day change / truth 0.37 | ens mean - d0: 0.96 K (sampling noise 0.27 K), corr with truth - d0 -0.051, corr(ens mean, d0) 0.590
+d2cn             ens-mean lag-block corr 0.95 | member day-to-day change / truth 0.25 | ens mean - d0: 1.15 K (sampling noise 0.20 K), corr with truth - d0 -0.042, corr(ens mean, d0) 0.452
+planb            ens-mean lag-block corr 0.96 | member day-to-day change / truth 0.25 | ens mean - d0: 1.60 K (sampling noise 0.22 K), corr with truth - d0 -0.035, corr(ens mean, d0) 0.425
+d2@heun3         ens-mean lag-block corr 0.90 | member day-to-day change / truth 0.61 | ens mean - d0: 1.17 K (sampling noise 0.36 K), corr with truth - d0 -0.047, corr(ens mean, d0) 0.456
+
+== EXP2 ==
+clim     {'rmse_event_cells_K': 4.3233, 'crps_event_cells_K': 3.1782, 'drop_amplitude_member_over_truth': 0.3694, 'drop_amplitude_ensmean_over_truth': 0.3694, 'event_prob_on_event_cells': 0.1509, 'event_prob_on_other_cells': 0.0116, 'brier': 0.05319, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 3.0373, 'crps_T': 2.0176, 'acc_T': 0.0} regime: {'mean_anom_rmse_K': 1.8555, 'mean_anom_acc': 0.0, 'daily_crps_K': 2.0128, 'daily_rmse_K': 3.03}
+climens  {'rmse_event_cells_K': 4.5012, 'crps_event_cells_K': 2.2707, 'drop_amplitude_member_over_truth': 0.6765, 'drop_amplitude_ensmean_over_truth': 0.4377, 'event_prob_on_event_cells': 0.4314, 'event_prob_on_other_cells': 0.1012, 'brier': 0.06063, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 3.1671, 'crps_T': 1.3981, 'acc_T': -0.0037} regime: {'mean_anom_rmse_K': 1.9151, 'mean_anom_acc': 0.0005, 'daily_crps_K': 1.3974, 'daily_rmse_K': 3.1656}
+persist  {'rmse_event_cells_K': 6.6404, 'crps_event_cells_K': 4.9069, 'drop_amplitude_member_over_truth': 0.0, 'drop_amplitude_ensmean_over_truth': 0.0, 'event_prob_on_event_cells': 0.0, 'event_prob_on_other_cells': 0.0, 'brier': 0.04964, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 3.1786, 'crps_T': 1.8677, 'acc_T': 0.4411} regime: {'mean_anom_rmse_K': 3.2416, 'mean_anom_acc': 0.1845, 'daily_crps_K': 2.564, 'daily_rmse_K': 4.0306}
+d0       {'rmse_event_cells_K': 2.838, 'crps_event_cells_K': 1.9928, 'drop_amplitude_member_over_truth': 0.6354, 'drop_amplitude_ensmean_over_truth': 0.6354, 'event_prob_on_event_cells': 0.3203, 'event_prob_on_other_cells': 0.0108, 'brier': 0.04404, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 1.8533, 'crps_T': 1.1892, 'acc_T': 0.7818} regime: {'mean_anom_rmse_K': 1.7855, 'mean_anom_acc': 0.2682, 'daily_crps_K': 1.9555, 'daily_rmse_K': 2.9873}
+d1       {'rmse_event_cells_K': 3.0874, 'crps_event_cells_K': 1.9389, 'drop_amplitude_member_over_truth': 0.5702, 'drop_amplitude_ensmean_over_truth': 0.5528, 'event_prob_on_event_cells': 0.2619, 'event_prob_on_other_cells': 0.0127, 'brier': 0.04389, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 1.9387, 'crps_T': 1.0894, 'acc_T': 0.755} regime: {'mean_anom_rmse_K': 1.9102, 'mean_anom_acc': 0.1112, 'daily_crps_K': 1.9297, 'daily_rmse_K': 3.0734}
+zonly    {'rmse_event_cells_K': 3.7794, 'crps_event_cells_K': 2.5405, 'drop_amplitude_member_over_truth': 0.4928, 'drop_amplitude_ensmean_over_truth': 0.4561, 'event_prob_on_event_cells': 0.1976, 'event_prob_on_other_cells': 0.0171, 'brier': 0.04968, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 2.4019, 'crps_T': 1.4094, 'acc_T': 0.6571} regime: {'mean_anom_rmse_K': 1.9102, 'mean_anom_acc': 0.1112, 'daily_crps_K': 1.9297, 'daily_rmse_K': 3.0734}
+d2       {'rmse_event_cells_K': 2.777, 'crps_event_cells_K': 1.703, 'drop_amplitude_member_over_truth': 0.67, 'drop_amplitude_ensmean_over_truth': 0.6537, 'event_prob_on_event_cells': 0.3487, 'event_prob_on_other_cells': 0.018, 'brier': 0.04382, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 1.7948, 'crps_T': 1.0014, 'acc_T': 0.7932} regime: {'mean_anom_rmse_K': 2.1704, 'mean_anom_acc': 0.0304, 'daily_crps_K': 1.9819, 'daily_rmse_K': 3.2339}
+conly    {'rmse_event_cells_K': 2.8108, 'crps_event_cells_K': 1.7234, 'drop_amplitude_member_over_truth': 0.6637, 'drop_amplitude_ensmean_over_truth': 0.6476, 'event_prob_on_event_cells': 0.3403, 'event_prob_on_other_cells': 0.0161, 'brier': 0.04254, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 1.8075, 'crps_T': 1.0103, 'acc_T': 0.7897} regime: {'mean_anom_rmse_K': 2.2749, 'mean_anom_acc': -0.0098, 'daily_crps_K': 2.0867, 'daily_rmse_K': 3.3064}
+d3_anchor {'rmse_event_cells_K': 2.8512, 'crps_event_cells_K': 1.6368, 'drop_amplitude_member_over_truth': 0.7166, 'drop_amplitude_ensmean_over_truth': 0.6439, 'event_prob_on_event_cells': 0.3732, 'event_prob_on_other_cells': 0.0261, 'brier': 0.03984, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 1.7765, 'crps_T': 0.8627, 'acc_T': 0.7967} regime: {'mean_anom_rmse_K': 2.0865, 'mean_anom_acc': 0.092, 'daily_crps_K': 1.7282, 'daily_rmse_K': 3.1846}
+d2cn     {'rmse_event_cells_K': 2.6925, 'crps_event_cells_K': 1.5907, 'drop_amplitude_member_over_truth': 0.6962, 'drop_amplitude_ensmean_over_truth': 0.6712, 'event_prob_on_event_cells': 0.3657, 'event_prob_on_other_cells': 0.0144, 'brier': 0.03957, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 1.7416, 'crps_T': 0.91, 'acc_T': 0.806} regime: {'mean_anom_rmse_K': 2.1895, 'mean_anom_acc': 0.0481, 'daily_crps_K': 1.8802, 'daily_rmse_K': 3.2482}
+planb    {'rmse_event_cells_K': 2.4847, 'crps_event_cells_K': 1.4709, 'drop_amplitude_member_over_truth': 0.7476, 'drop_amplitude_ensmean_over_truth': 0.7295, 'event_prob_on_event_cells': 0.4238, 'event_prob_on_other_cells': 0.0176, 'brier': 0.03898, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 1.6652, 'crps_T': 0.8877, 'acc_T': 0.8238} regime: {'mean_anom_rmse_K': 2.4524, 'mean_anom_acc': 0.0505, 'daily_crps_K': 2.0428, 'daily_rmse_K': 3.4373}
+d2@heun3 {'rmse_event_cells_K': 2.7399, 'crps_event_cells_K': 1.459, 'drop_amplitude_member_over_truth': 0.8245, 'drop_amplitude_ensmean_over_truth': 0.6894, 'event_prob_on_event_cells': 0.4373, 'event_prob_on_other_cells': 0.0502, 'brier': 0.04783, 'event_area_fraction': 0.0496} 
+         all cells, first block: {'rmse_T': 1.7549, 'crps_T': 0.8178, 'acc_T': 0.8029} regime: {'mean_anom_rmse_K': 2.1861, 'mean_anom_acc': 0.0464, 'daily_crps_K': 1.703, 'daily_rmse_K': 3.2574}
+CI: {'clim': {'cold_wave_rmse': [4.1425, 4.4958], 'cold_wave_crps': [3.0086, 3.354], 'regime_rmse': [1.7344, 1.9644], 'regime_acc': [0.0, 0.0]}, 'climens': {'cold_wave_rmse': [4.3084, 4.6879], 'cold_wave_crps': [2.1473, 2.3984], 'regime_rmse': [1.7978, 2.0203], 'regime_acc': [-0.06, 0.0544]}, 'd0': {'cold_wave_rmse': [2.7093, 2.9775], 'cold_wave_crps': [1.8996, 2.0978], 'regime_rmse': [1.6887, 1.8583], 'regime_acc': [0.2073, 0.3325]}, 'd1': {'cold_wave_rmse': [2.9521, 3.226], 'cold_wave_crps': [1.8373, 2.0458], 'regime_rmse': [1.8024, 1.9978], 'regime_acc': [0.066, 0.1615]}, 'zonly': {'cold_wave_rmse': [3.627, 3.9351], 'cold_wave_crps': [2.4014, 2.6794], 'regime_rmse': [1.8024, 1.9978], 'regime_acc': [0.066, 0.1615]}, 'd2': {'cold_wave_rmse': [2.6387, 2.9242], 'cold_wave_crps': [1.6082, 1.8054], 'regime_rmse': [2.0464, 2.2742], 'regime_acc': [-0.0173, 0.0784]}, 'conly': {'cold_wave_rmse': [2.6706, 2.9558], 'cold_wave_crps': [1.6255, 1.832], 'regime_rmse': [2.1389, 2.3846], 'regime_acc': [-0.0642, 0.0417]}, 'd3_anchor': {'cold_wave_rmse': [2.7219, 2.9988], 'cold_wave_crps': [1.5483, 1.7393], 'regime_rmse': [1.9753, 2.1745], 'regime_acc': [0.0441, 0.1413]}, 'd2cn': {'cold_wave_rmse': [2.5626, 2.8362], 'cold_wave_crps': [1.5076, 1.6856], 'regime_rmse': [2.0734, 2.2838], 'regime_acc': [-0.002, 0.0987]}, 'planb': {'cold_wave_rmse': [2.3636, 2.6274], 'cold_wave_crps': [1.3892, 1.5604], 'regime_rmse': [2.348, 2.5396], 'regime_acc': [-0.004, 0.1093]}, 'd2@heun3': {'cold_wave_rmse': [2.6103, 2.8868], 'cold_wave_crps': [1.3752, 1.5533], 'regime_rmse': [2.0634, 2.2847], 'regime_acc': [-0.0014, 0.096]}}
+paired: {"conly_minus_zonly": {"cold_wave_rmse_K": {"diff": -0.9686, "ci95": [-1.0316, -0.9066]}, "cold_wave_crps_K": {"diff": -0.8171, "ci95": [-0.8805, -0.7557]}, "regime_mean_anom_rmse_K": {"diff": 0.3647, "ci95": [0.312, 0.4191]}, "regime_mean_anom_acc": {"diff": -0.121, "ci95": [-0.1682, -0.0764]}, "regime_daily_crps_K": {"diff": 0.157, "ci95": [0.1182, 0.1987]}}, "d2_minus_conly": {"cold_wave_rmse_K": {"diff": -0.0338, "ci95": [-0.052, -0.0176]}, "cold_wave_crps_K": {"diff": -0.0204, "ci95": [-0.0327, -0.0102]}, "regime_mean_anom_rmse_K": {"diff": -0.1045, "ci95": [-0.1536, -0.0608]}, "regime_mean_anom_acc": {"diff": 0.0402, "ci95": [0.0253, 0.0547]}, "regime_daily_crps_K": {"diff": -0.1048, "ci95": [-0.1329, -0.0799]}}, "d2_minus_zonly": {"cold_wave_rmse_K": {"diff": -1.0024, "ci95": [-1.0697, -0.9367]}, "cold_wave_crps_K": {"diff": -0.8375, "ci95": [-0.9065, -0.7745]}, "regime_mean_anom_rmse_K": {"diff": 0.2602, "ci95": [0.2263, 0.2939]}, "regime_mean_anom_acc": {"diff": -0.0808, "ci95": [-0.1206, -0.0439]}, "regime_daily_crps_K": {"diff": 0.0522, "ci95": [0.0316, 0.071]}}, "d3_anchor_minus_d0": {"cold_wave_rmse_K": {"diff": 0.0132, "ci95": [-0.0204, 0.0474]}, "cold_wave_crps_K": {"diff": -0.356, "ci95": [-0.3802, -0.328]}, "regime_mean_anom_rmse_K": {"diff": 0.3011, "ci95": [0.2636, 0.3401]}, "regime_mean_anom_acc": {"diff": -0.1762, "ci95": [-0.2404, -0.1121]}, "regime_daily_crps_K": {"diff": -0.2273, "ci95": [-0.2441, -0.2072]}}, "d3_anchor_minus_d2": {"cold_wave_rmse_K": {"diff": 0.0741, "ci95": [0.0261, 0.1278]}, "cold_wave_crps_K": {"diff": -0.0662, "ci95": [-0.1034, -0.0249]}, "regime_mean_anom_rmse_K": {"diff": -0.0839, "ci95": [-0.1158, -0.0462]}, "regime_mean_anom_acc": {"diff": 0.0617, "ci95": [0.0399, 0.0837]}, "regime_daily_crps_K": {"diff": -0.2537, "ci95": [-0.2793, -0.2288]}}, "d3_anchor_minus_conly": {"cold_wave_rmse_K": {"diff": 0.0403, "ci95": [-0.0146, 0.1007]}, "cold_wave_crps_K": {"diff": -0.0866, "ci95": [-0.128, -0.0432]}, "regime_mean_anom_rmse_K": {"diff": -0.1883, "ci95": [-0.2615, -0.1158]}, "regime_mean_anom_acc": {"diff": 0.1018, "ci95": [0.0687, 0.1345]}, "regime_daily_crps_K": {"diff": -0.3585, "ci95": [-0.4098, -0.311]}}}
+
+== EXP3 ==
+swap_d0 contrast 2.7056 n 203
+    d01_05 {'rmse_orig': 1.8533, 'rmse_swap': 3.9785, 'acc_orig': 0.7818, 'acc_swap': -0.0776, 'crps_orig': 1.1892, 'crps_swap': 2.6184, 'acc_swapped_vs_yearB_truth': 0.7908, 'acc_orig_vs_yearB_truth': -0.0971, 'l2_div_ensmean_K': 3.413, 'l2_div_members_K': 3.413, 'ens_spread_orig_K': 0.0, 'acc_drop_ci95': [0.8143, 0.9], 'rmse_increase_ci95': [2.0064, 2.226]}
+    d06_15 {'rmse_orig': 2.8224, 'rmse_swap': 3.3617, 'acc_orig': 0.3436, 'acc_swap': -0.0908, 'crps_orig': 1.8195, 'crps_swap': 2.2331, 'acc_swapped_vs_yearB_truth': 0.386, 'acc_orig_vs_yearB_truth': -0.1213, 'l2_div_ensmean_K': 1.6954, 'l2_div_members_K': 1.6954, 'ens_spread_orig_K': 0.0, 'acc_drop_ci95': [0.3709, 0.4906], 'rmse_increase_ci95': [0.4577, 0.6122]}
+    d16_30 {'rmse_orig': 2.9893, 'rmse_swap': 3.1416, 'acc_orig': 0.1659, 'acc_swap': -0.0483, 'crps_orig': 1.958, 'crps_swap': 2.0852, 'acc_swapped_vs_yearB_truth': 0.2267, 'acc_orig_vs_yearB_truth': -0.0898, 'l2_div_ensmean_K': 0.8673, 'l2_div_members_K': 0.8673, 'ens_spread_orig_K': 0.0, 'acc_drop_ci95': [0.1448, 0.2745], 'rmse_increase_ci95': [0.0952, 0.2103]}
+    lt mean: {'acc_orig': 0.2682, 'acc_swap': -0.0779, 'rmse_orig': 1.7855, 'rmse_swap': 2.033, 'acc_swapped_vs_yearB_truth': 0.3426, 'acc_orig_vs_yearB_truth': -0.141, 'acc_drop_ci95': [0.2363, 0.4395]}
+swap_d2 contrast 2.7056 n 203
+    d01_05 {'rmse_orig': 1.7948, 'rmse_swap': 1.8165, 'acc_orig': 0.7932, 'acc_swap': 0.7874, 'crps_orig': 1.0014, 'crps_swap': 1.0228, 'acc_swapped_vs_yearB_truth': -0.0756, 'acc_orig_vs_yearB_truth': -0.0891, 'l2_div_ensmean_K': 0.1628, 'l2_div_members_K': 0.1644, 'ens_spread_orig_K': 0.3066, 'acc_drop_ci95': [0.004, 0.008], 'rmse_increase_ci95': [0.016, 0.0277]}
+    d06_15 {'rmse_orig': 2.9916, 'rmse_swap': 3.0344, 'acc_orig': 0.2361, 'acc_swap': 0.2001, 'crps_orig': 1.7951, 'crps_swap': 1.8351, 'acc_swapped_vs_yearB_truth': -0.0172, 'acc_orig_vs_yearB_truth': -0.0674, 'l2_div_ensmean_K': 0.2418, 'l2_div_members_K': 0.2436, 'ens_spread_orig_K': 0.4006, 'acc_drop_ci95': [0.0267, 0.044], 'rmse_increase_ci95': [0.0282, 0.0548]}
+    d16_30 {'rmse_orig': 3.2366, 'rmse_swap': 3.2674, 'acc_orig': 0.0236, 'acc_swap': -0.0024, 'crps_orig': 1.984, 'crps_swap': 2.0104, 'acc_swapped_vs_yearB_truth': 0.0173, 'acc_orig_vs_yearB_truth': -0.0238, 'l2_div_ensmean_K': 0.2147, 'l2_div_members_K': 0.2159, 'ens_spread_orig_K': 0.4041, 'acc_drop_ci95': [0.0164, 0.0351], 'rmse_increase_ci95': [0.0155, 0.0447]}
+    lt mean: {'acc_orig': 0.0304, 'acc_swap': -0.0106, 'rmse_orig': 2.1704, 'rmse_swap': 2.2162, 'acc_swapped_vs_yearB_truth': 0.0213, 'acc_orig_vs_yearB_truth': -0.0399, 'acc_drop_ci95': [0.0261, 0.0556]}
+swap_planb contrast 2.7056 n 203
+    d01_05 {'rmse_orig': 1.6652, 'rmse_swap': 1.6751, 'acc_orig': 0.8238, 'acc_swap': 0.8212, 'crps_orig': 0.8877, 'crps_swap': 0.8962, 'acc_swapped_vs_yearB_truth': -0.0817, 'acc_orig_vs_yearB_truth': -0.0912, 'l2_div_ensmean_K': 0.175, 'l2_div_members_K': 0.1767, 'ens_spread_orig_K': 0.3623, 'acc_drop_ci95': [0.002, 0.0034], 'rmse_increase_ci95': [0.0071, 0.0129]}
+    d06_15 {'rmse_orig': 3.0399, 'rmse_swap': 3.082, 'acc_orig': 0.2711, 'acc_swap': 0.2398, 'crps_orig': 1.7326, 'crps_swap': 1.7622, 'acc_swapped_vs_yearB_truth': -0.0148, 'acc_orig_vs_yearB_truth': -0.0634, 'l2_div_ensmean_K': 0.328, 'l2_div_members_K': 0.3308, 'ens_spread_orig_K': 0.6228, 'acc_drop_ci95': [0.0235, 0.0379], 'rmse_increase_ci95': [0.0277, 0.0532]}
+    d16_30 {'rmse_orig': 3.4447, 'rmse_swap': 3.4834, 'acc_orig': 0.0384, 'acc_swap': 0.0143, 'crps_orig': 2.0501, 'crps_swap': 2.0763, 'acc_swapped_vs_yearB_truth': 0.0381, 'acc_orig_vs_yearB_truth': -0.0016, 'l2_div_ensmean_K': 0.3292, 'l2_div_members_K': 0.3318, 'ens_spread_orig_K': 0.6835, 'acc_drop_ci95': [0.015, 0.0336], 'rmse_increase_ci95': [0.0196, 0.0562]}
+    lt mean: {'acc_orig': 0.0505, 'acc_swap': 0.0114, 'rmse_orig': 2.4524, 'rmse_swap': 2.5071, 'acc_swapped_vs_yearB_truth': 0.0437, 'acc_orig_vs_yearB_truth': -0.0162, 'acc_drop_ci95': [0.0239, 0.0543]}
+cross-year: {'n_pairs': 291, 'clim': {'d01_05': {'corr': 0.0, 'rmse_K': 4.3116}, 'd06_15': {'corr': 0.0, 'rmse_K': 4.3075}, 'd16_30': {'corr': 0.0, 'rmse_K': 4.3064}}, 'd0': {'d01_05': {'corr': 0.7867, 'rmse_K': 2.5835}, 'd06_15': {'corr': 0.368, 'rmse_K': 3.9478}, 'd16_30': {'corr': 0.2083, 'rmse_K': 4.204}}, 'd1': {'d01_05': {'corr': 0.7879, 'rmse_K': 2.6447}, 'd06_15': {'corr': 0.3136, 'rmse_K': 4.1258}, 'd16_30': {'corr': 0.1721, 'rmse_K': 4.2453}}, 'zonly': {'d01_05': {'corr': 0.7182, 'rmse_K': 3.3377}, 'd06_15': {'corr': 0.3136, 'rmse_K': 4.1258}, 'd16_30': {'corr': 0.1721, 'rmse_K': 4.2453}}, 'd2': {'d01_05': {'corr': 0.8182, 'rmse_K': 2.4309}, 'd06_15': {'corr': 0.3581, 'rmse_K': 3.9887}, 'd16_30': {'corr': 0.132, 'rmse_K': 4.267}}, 'conly': {'d01_05': {'corr': 0.8167, 'rmse_K': 2.4436}, 'd06_15': {'corr': 0.3408, 'rmse_K': 4.0116}, 'd16_30': {'corr': 0.0645, 'rmse_K': 4.296}}, 'd3_anchor': {'d01_05': {'corr': 0.8106, 'rmse_K': 2.4315}, 'd06_15': {'corr': 0.3496, 'rmse_K': 3.9919}, 'd16_30': {'corr': 0.166, 'rmse_K': 4.2357}}, 'd2cn': {'d01_05': {'corr': 0.8224, 'rmse_K': 2.3765}, 'd06_15': {'corr': 0.3658, 'rmse_K': 3.964}, 'd16_30': {'corr': 0.1447, 'rmse_K': 4.2543}}, 'planb': {'d01_05': {'corr': 0.8388, 'rmse_K': 2.2494}, 'd06_15': {'corr': 0.3854, 'rmse_K': 3.9103}, 'd16_30': {'corr': 0.1609, 'rmse_K': 4.2463}}, 'd2@heun3': {'d01_05': {'corr': 0.8187, 'rmse_K': 2.4007}, 'd06_15': {'corr': 0.3372, 'rmse_K': 4.0003}, 'd16_30': {'corr': 0.1081, 'rmse_K': 4.2813}}}
+planb vs d2: {
+"cross_year_diff_corr": {
+"d01_05": {
+"diff": 0.0206,
+"ci95": [
+0.0181,
+0.0229
+]
+},
+"d06_15": {
+"diff": 0.0273,
+"ci95": [
+0.0123,
+0.0416
+]
+},
+"d16_30": {
+"diff": 0.0289,
+"ci95": [
+0.0179,
+0.0434
+]
+}
+},
+"lt_mean_anom_acc": {
+"d2": 0.0304,
+"planb": 0.0505,
+"diff": 0.0201,
+"ci95": [
+-0.0166,
+0.0561
+]
+},
+"lt_mean_anom_rmse_K": {
+"d2": 2.1704,
+"planb": 2.4524,
+"ci95_diff": [
+0.2242,
+0.3461
+]
+},
+"d01_05": {
+"crps": {
+"d2": 1.0014,
+"planb": 0.8877,
+"ci95_diff": [
+-0.1255,
+-0.1024
+]
+},
+"acc": {
+"d2": 0.7932,
+"planb": 0.8238,
+"ci95_diff": [
+0.0268,
+0.0347
+]
+},
+"ssr": {
+"d2": 0.1791,
+"planb": 0.2282
+},
+"cold_freq_bias": {
+"d2": 0.5524,
+"planb": 0.7748,
+"ci95_diff": [
+0.1942,
+0.247
+]
+},
+"warm_freq_bias": {
+"d2": 0.5396,
+"planb": 0.6931,
+"ci95_diff": [
+0.1227,
+0.1822
+]
+},
+"brier_cold": {
+"d2": 0.04699,
+"planb": 0.04269,
+"ci95_diff": [
+-0.00566,
+-0.00295
+]
+},
+"brier_warm": {
+"d2": 0.04507,
+"planb": 0.04125,
+"ci95_diff": [
+-0.00497,
+-0.00275
+]
+}
+},
+"d06_15": {
+"crps": {
+"d2": 1.7951,
+"planb": 1.7326,
+"ci95_diff": [
+-0.0824,
+-0.0424
+]
+},
+"acc": {
+"d2": 0.2361,
+"planb": 0.2711,
+"ci95_diff": [
+0.0166,
+0.0537
+]
+},
+"ssr": {
+"d2": 0.1404,
+"planb": 0.2149
+},
+"cold_freq_bias": {
+"d2": 0.2774,
+"planb": 0.6128,
+"ci95_diff": [
+0.2394,
+0.4309
+]
+},
+"warm_freq_bias": {
+"d2": 0.4315,
+"planb": 0.5412,
+"ci95_diff": [
+0.0183,
+0.2151
+]
+},
+"brier_cold": {
+"d2": 0.06275,
+"planb": 0.06831,
+"ci95_diff": [
+0.00326,
+0.00782
+]
+},
+"brier_warm": {
+"d2": 0.06183,
+"planb": 0.06014,
+"ci95_diff": [
+-0.00376,
+0.00053
+]
+}
+},
+"d16_30": {
+"crps": {
+"d2": 1.984,
+"planb": 2.0501,
+"ci95_diff": [
+0.0421,
+0.0896
+]
+},
+"acc": {
+"d2": 0.0236,
+"planb": 0.0384,
+"ci95_diff": [
+-0.0089,
+0.0386
+]
+},
+"ssr": {
+"d2": 0.1309,
+"planb": 0.2081
+},
+"cold_freq_bias": {
+"d2": 0.3251,
+"planb": 0.7759,
+"ci95_diff": [
+0.3048,
+0.624
+]
+},
+"warm_freq_bias": {
+"d2": 0.4673,
+"planb": 1.0154,
+"ci95_diff": [
+0.3081,
+0.8025
+]
+},
+"brier_cold": {
+"d2": 0.06758,
+"planb": 0.08176,
+"ci95_diff": [
+0.00965,
+0.01859
+]
+},
+"brier_warm": {
+"d2": 0.06404,
+"planb": 0.07797,
+"ci95_diff": [
+0.00687,
+0.02158
+]
+}
+},
+"cold_wave_first_block": {
+"d2": {
+"rmse_event_cells_K": 2.777,
+"crps_event_cells_K": 1.703,
+"drop_amplitude_member_over_truth": 0.67,
+"drop_amplitude_ensmean_over_truth": 0.6537,
+"event_prob_on_event_cells": 0.3487,
+"event_prob_on_other_cells": 0.018,
+"brier": 0.04382,
+"event_area_fraction": 0.0496
+},
+"planb": {
+"rmse_event_cells_K": 2.4847,
+"crps_event_cells_K": 1.4709,
+"drop_amplitude_member_over_truth": 0.7476,
+"drop_amplitude_ensmean_over_truth": 0.7295,
+"event_prob_on_event_cells": 0.4238,
+"event_prob_on_other_cells": 0.0176,
+"brier": 0.03898,
+"event_area_fraction": 0.0496
+}
+}
+}

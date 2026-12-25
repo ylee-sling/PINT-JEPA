@@ -1,0 +1,9 @@
+# The default Linux wheel of torch on PyPI is a CUDA build; after installing, this must print True on the L4 server:
+#   python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+torch>=2.1
+numpy>=1.24
+scipy>=1.9
+matplotlib>=3.7
+
+# Only for the ERA5 download (scripts/fetch_era5.sh, src/fetch_era5_wb2.py):
+#   pip install xarray zarr gcsfs
