@@ -1,4 +1,14 @@
-# PINT-JEPA Block-Flow decoder — v3
+# PINT-JEPA: Spatiotemporal Physics-Informed Joint-Embedding Predictive Architectures for Scientific Forecasting
+
+**Keonvin Park, Yeonseok Lee**
+
+| | |
+|---|---|
+| Paper | https://doi.org/10.48550/arXiv.2612.37399 |
+| Code | https://github.com/ylee-sling/PINT-JEPA |
+| Hugging Face | https://huggingface.co/ylee-sling/PINT-JEPA-checkpoints |
+
+## PINT-JEPA Block-Flow decoder — v3
 
 Pipeline of the Block-Flow technical note for one NVIDIA L4 (24 GB):
 data → upstream PINT-JEPA → frozen latents → decoders → Experiments 1–3 → extended horizons → per-seed metrics and
