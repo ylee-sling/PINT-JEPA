@@ -335,6 +335,8 @@ scripts/fetch_era5.sh      (a) ERA5 fetch + validation
 scripts/timing_check.sh    (b) 1000-step timing check
 scripts/run_production.sh  (c) 3-seed production run, scored on the test years
 scripts/run_validation.sh  the same pipeline scored on the validation years (selection run)
+scripts/eval_ensemble_size.sh  re-score frozen models with a larger ensemble (M = 50 by default) in a symlinked work folder
+scripts/make_paper_tables.py   LaTeX tables of a three-seed run from its light result files
 scripts/diag_sampler_context.py   inference diagnostic: sampler and context variants, anchor / residual decomposition
 src/config.py              presets, common flags, device and precision helpers
 src/sphere.py              grid, area weights, spherical gradient / Laplace–Beltrami
