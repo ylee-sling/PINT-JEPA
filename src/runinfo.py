@@ -4,6 +4,9 @@
   python src/runinfo.py tier                      data tier recorded in WORK/prep/stats.json ("none" if not prepared)
   python src/runinfo.py steps RUN                 optimisation steps of the checkpoint WORK/seed{S}/runs/RUN ("none" if absent,
                                                   "unknown" if the checkpoint carries no step count)
+  python src/runinfo.py select RUN                selection rule model.pt of that run was saved with: best | last ("none" if absent;
+                                                  checkpoints written by the v2 code are final-step checkpoints: last)
+  python src/runinfo.py ckpt RUN                  both of the above on one line: "<steps> <select>"
   python src/runinfo.py disk                      GB of frozen-latent files one seed needs (after the data stage)
   python src/runinfo.py timing [--seeds N]        steps/s of every trained model of this seed and the projected duration of
                                                   the full preset (reads runs/*/log.json and logs/stage_times.tsv)
@@ -21,6 +24,13 @@ def ckpt_steps(run):
         return "unknown"                                             # checkpoint without a recorded step count
     c = json.load(open(f))
     return c.get("steps", c.get("up_steps", "unknown"))
+
+
+def ckpt_select(run):
+    if not os.path.exists(os.path.join(C.dir_runs, run, "model.pt")):
+        return None
+    f = os.path.join(C.dir_runs, run, "config.json")
+    return (json.load(open(f)).get("selection") or {}).get("rule", "last") if os.path.exists(f) else "last"
 
 
 def timing(n_seeds):
@@ -77,13 +87,13 @@ def disk_gb():
     """Size of the float16 frozen-latent files of one seed: Z (n, K, N, D) + S (n, K, H, W) for train / val / test."""
     from data import Prep
     prep = Prep()
-    n = len(prep.windows("train", C.train_stride)) + len(prep.windows("val", 3)) + len(prep.windows("test", 1))
+    n = len(prep.windows("train", C.train_stride)) + len(prep.windows("val", C.val_stride)) + len(prep.windows("test", 1))
     return n * C.k_hor * (C.ntok * C.d_lat + 32 * 64) * 2 / 2 ** 30
 
 
 if __name__ == "__main__":
     def build(p):
-        p.add_argument("cmd", choices=["get", "tier", "steps", "disk", "timing"]); p.add_argument("args", nargs="*"); p.add_argument("--seeds", type=int, default=3)
+        p.add_argument("cmd", choices=["get", "tier", "steps", "select", "ckpt", "disk", "timing"]); p.add_argument("args", nargs="*"); p.add_argument("--seeds", type=int, default=3)
     a = script_args(__doc__, build)
     if a.cmd == "get":
         print(" ".join(str(getattr(C, k)) for k in a.args))
@@ -94,5 +104,9 @@ if __name__ == "__main__":
         print(f"{disk_gb():.1f}")
     elif a.cmd == "steps":
         print(ckpt_steps(a.args[0]) if ckpt_steps(a.args[0]) is not None else "none")
+    elif a.cmd == "select":
+        print(ckpt_select(a.args[0]) or "none")
+    elif a.cmd == "ckpt":
+        print(ckpt_steps(a.args[0]) if ckpt_steps(a.args[0]) is not None else "none", ckpt_select(a.args[0]) or "none")
     else:
         timing(a.seeds)

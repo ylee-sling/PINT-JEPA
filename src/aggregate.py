@@ -1,4 +1,5 @@
 """Aggregate raw per-forecast metrics into WORK/seed{S}/results/metrics.json (with paired moving-block bootstrap intervals).
+With --set eval_split=val everything is read from and written to results_val/ (forecasts scored on the validation years).
 
 Every *.npz in results/raw is picked up: references, decoder ensembles (any tag, `_noctx`, `@solverJ` sampler variants),
 `swap_*` (Experiment 3) and `jsweep_*` (ODE sweeps).
@@ -22,7 +23,10 @@ CONTRASTS = [("d1", "d0"), ("d2", "d0"), ("d2", "d1"), ("zonly", "d0"), ("d2cn",
              ("d2_cdrop", "d0"), ("d2_cdrop", "d2"), ("d2_cdrop", "conly"), ("d3_anchor", "d0"), ("d3_anchor", "d2"), ("d3_anchor", "d2_cdrop"), ("d3_anchor", "climens"),
              ("d3_anchor", "d3_anchor_iid"), ("d2_cdrop", "d2_cdrop_iid"), ("d2_corr", "d2"), ("d3_anchor", "d3_anchor_noctx"), ("d2_cdrop", "d2_cdrop_noctx"),
              ("d2_cdrop", "d2_corr"), ("d3_anchor", "d2_corr"), ("d3_anchor", "d2cn"), ("d3_anchor", "d3_anchor_nophys"),
-             ("d3_anchor", "d2@heun3"), ("d3_anchor", "d2cn@heun3"), ("d3_anchor", "d2@heun4"), ("d3_anchor", "d0lite")]   # sampler-matched baselines where they were run
+             ("d3_anchor", "d2@heun3"), ("d3_anchor", "d2cn@heun3"), ("d3_anchor", "d2@heun4"), ("d3_anchor", "d0lite"),   # sampler-matched baselines where they were run
+             # v3: every flow decoder against the climatological ensemble (the bar for a probabilistic claim) and against the context-only decoder
+             ("conly", "climens"), ("d1", "climens"), ("d2", "climens"), ("d2_corr", "climens"), ("d2_cdrop", "climens"),
+             ("d1", "conly"), ("d2_corr", "conly"), ("d3_anchor", "conly"), ("d0", "clim")]
 rng = np.random.default_rng(0)
 
 
@@ -195,7 +199,7 @@ def coldwave(d):
 
 
 def main():
-    M = {"config": C.public()}
+    M = {"config": C.public(), "eval_split": C.eval_split}
     D = {j: load(j) for j in raw_jobs()}
     assert D, f"no raw evaluation files in {C.dir_raw}"
     n = len(next(iter(D.values()))["mse_T"])
@@ -204,7 +208,7 @@ def main():
     al = np.arange(n)
 
     # ------------------------------------------------ Experiment 1 ------------------------------------------------
-    e1 = {"n_forecasts": n, "ensemble_size": C.m_ens, "ode_solver": C.ode_solver, "ode_steps": C.j_steps, "bins": list(BINS), "boundary_tau": BOUNDARY_TAU}
+    e1 = {"n_forecasts": n, "eval_split": C.eval_split, "ensemble_size": C.m_ens, "ode_solver": C.ode_solver, "ode_steps": C.j_steps, "bins": list(BINS), "boundary_tau": BOUNDARY_TAU}
     # sampler actually used per ensemble job (files written by the v1 code carry no record: Euler, J = 2)
     e1["sampler"] = {j: dict(solver=str(d["solver"]) if "solver" in d else "euler", steps=int(d["J"]) if "J" in d else 2) for j, d in D.items() if ens[j] > 1 and j != "climens"}
     e1["skill"] = {j: core(D[j], ens[j]) for j in D}
@@ -318,7 +322,7 @@ def main():
         o["rmse_orig_by_lead"] = r(np.sqrt(s["orig_mse_T"].mean(0))); o["rmse_swap_by_lead"] = r(np.sqrt(s["swap_mse_T"].mean(0)))
         o["l2_div_ensmean_by_lead_K"] = r(np.sqrt(s["div_mean2"].mean(0))); o["l2_div_members_by_lead_K"] = r(np.sqrt(s["div_mem2"].mean(0)))
         e3[f"swap_{name}"] = o
-    # cross-year same-date difference skill (the quantity Plan-B supervises), out of sample on the test years
+    # cross-year same-date difference skill (the quantity Plan-B supervises), out of sample on the evaluation years
     from evalcore import EvalSet
     es = EvalSet()                                              # metrics-only mode (CPU)
     truth = (es.truth[:, :, 0] - es.clim[:, 1:, 0]).numpy()
@@ -392,10 +396,18 @@ def main():
         lg = json.load(open(f))
         up["final_train"] = {k: r(v) for k, v in lg[-1].items() if isinstance(v, float)}
         up["val_history"] = [dict(step=x["step"], stage=x["stage"], **{k: r(v) for k, v in x["val"].items()}) for x in lg if "val" in x]
+        up["trn_history"] = [dict(step=x["step"], stage=x["stage"], **{k: r(v) for k, v in x["trn"].items()}) for x in lg if "trn" in x]   # same protocol, training windows
         up["train_seconds"] = r(lg[-1]["time"], 1)
+    selection = lambda run: (json.load(open(os.path.join(C.dir_runs, run, "config.json"))).get("selection") if os.path.exists(os.path.join(C.dir_runs, run, "config.json")) else None)
+    up["selection"] = selection("upstream")                    # None: a v2 checkpoint (final step)
     hf = os.path.join(C.dir_frozen, "latent_health.json")
     if os.path.exists(hf):
-        up["latent_health"] = json.load(open(hf))
+        lh = json.load(open(hf))
+        if C.eval_split != "test":                                 # a selection run reports nothing that was computed from test-year data
+            lh = {k: v for k, v in lh.items() if not (k.startswith("rollout_lead") or k.endswith("_test"))}
+            if "latent_error" in lh:
+                lh["latent_error"] = {k: v for k, v in lh["latent_error"].items() if k != "test"}
+        up["latent_health"] = lh
     S = np.asarray(es.fd.S[es.sel], dtype=np.float32) * es.prep.sig_A
     Sref = es.prep.sref(es.t_all[:, 1:])
     up["seasonal_branch_rmse_vs_Sref_K"] = r(np.sqrt((sp.area * ((S - Sref) ** 2).mean((0, 1))).sum()))
@@ -407,7 +419,8 @@ def main():
         if nm != "upstream":
             lg = json.load(open(f))
             dec[nm] = dict(steps=lg[-1]["step"] + 1, train_seconds=r(lg[-1]["time"], 1), final={k: r(v) for k, v in lg[-1].items() if isinstance(v, float) and k not in ("lr", "time")},
-                           val_history=[[x["step"], r(x["val"])] for x in lg if "val" in x])
+                           val_history=[[x["step"], r(x["val"])] for x in lg if "val" in x], trn_history=[[x["step"], r(x["trn"])] for x in lg if "trn" in x],
+                           selection=selection(nm))
     M["decoder_training"] = dec
     json.dump(M, open(os.path.join(C.dir_res, "metrics.json"), "w"), indent=1)
     print(f"wrote {os.path.join(C.dir_res, 'metrics.json')}")

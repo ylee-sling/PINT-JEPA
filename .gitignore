@@ -1,0 +1,42 @@
+# ---- data, checkpoints, work directories (large; never committed) ----
+data/
+work/
+work_*/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npy
+*.npz
+*.zarr/
+*.zarr.zip
+*.nc
+*.h5
+
+# ---- results: only the light files copied by run_all.sh are tracked ----
+results/*
+!results/*.json
+!results/*.png
+!results/*.md
+!results/*.txt
+
+# ---- python / tooling ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/
+.venv/
+venv/
+.env
+.env.*
+
+# ---- logs, editors, OS ----
+*.log
+nohup.out
+wandb/
+.vscode/
+.idea/
+.DS_Store
+*.swp

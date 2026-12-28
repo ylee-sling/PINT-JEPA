@@ -1,7 +1,10 @@
 """Evaluation set, forecast generators and per-forecast metrics (physical units, area-weighted).
 
-Evaluation inits are date-aligned across the test years (the same calendar dates in every year) so that the cross-year
-same-date latent swap (Experiment 3) can be run on exactly the forecasts used in Experiments 1-2.
+The evaluation years are those of the config field eval_split: the test years (default) or, with --set eval_split=val,
+the validation years.  The validation years are the place to choose step budgets, samplers and variants; nothing in
+this module reads a test-year field when eval_split=val.
+Evaluation inits are date-aligned across the evaluation years (the same calendar dates in every year) so that the
+cross-year same-date latent swap (Experiment 3) can be run on exactly the forecasts used in Experiments 1-2.
 
 Device split: forecasts are GENERATED on the compute device (bf16 trunks under --amp bf16); the ensembles are then moved
 to the CPU as float32 and every metric, spherical derivative and physics residual is computed there in float32.
@@ -26,22 +29,28 @@ class EvalSet:
     def __init__(self, prep=None, device=None):
         """device=None -> metrics-only mode (no data on a compute device; used by aggregate.py)."""
         self.prep = prep or Prep(); p = self.prep
+        self.split = C.eval_split                                                   # test | val
         self.phys = Physics(p, "cpu")                                               # metrics: CPU, float32
         self.device = torch.device(device) if device is not None else None
         if self.device is not None:
             self.dd = DeviceData(p, self.device)
-            self.fd = FrozenData(p, self.dd, Physics(p, self.device), "test")
+            self.fd = FrozenData(p, self.dd, Physics(p, self.device), self.split)
         else:
-            self.dd, self.fd = None, FrozenData(p, None, None, "test")
+            self.dd, self.fd = None, FrozenData(p, None, None, self.split)
         self._d0 = None                                                             # frozen D0 (anchor of D3), loaded on first use
-        # ---- date-aligned inits: every date_stride-th calendar date, kept where >= 2 test years provide it ----
+        # ---- date-aligned inits: every date_stride-th calendar date, kept where >= 2 evaluation years provide it ----
         t0_all = self.fd.t0
+        if len(t0_all) > 1 and int(np.diff(t0_all).max()) != 1:
+            raise SystemExit(f"evaluation on the {C.split_label} years needs frozen latents at every init day, but {C.dir_frozen}/t0_{self.split}.npy "
+                             f"has a stride of {int(np.diff(t0_all).max())} days (exported by the v2 code, or with --set val_stride > 1).\n"
+                             f"  Re-export them: delete {C.dir_frozen}/latent_health.json and rerun run_all.sh (only the export stage is redone), "
+                             f"or run  python src/export_latents.py  with the flags of this run.")
         cd, yr, ncal = p.caldate[t0_all], p.year[t0_all], p.stats["ncal"]
         grid = set(((int(cd[cd >= 0][0]) + C.date_stride * np.arange(int(np.ceil(ncal / C.date_stride)))) % ncal).tolist())
         on = np.array([c in grid for c in cd])
         n_years_with = {c: len(set(yr[on & (cd == c)].tolist())) for c in grid}
         self.sel = np.array([i for i in range(len(t0_all)) if on[i] and n_years_with[int(cd[i])] >= 2])
-        assert len(self.sel) > 0, "no date-aligned evaluation inits (test split too short for this context / horizon)"
+        assert len(self.sel) > 0, f"no date-aligned evaluation inits (the {C.split_label} split needs >= 2 years that are long enough for this context / horizon)"
         self.date, self.year = cd[self.sel], yr[self.sel]
         self.t0 = t0_all[self.sel]
         self.n = len(self.sel)

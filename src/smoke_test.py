@@ -1,8 +1,10 @@
 """Sanity smoke test: every pipeline stage on tiny dummy data (1 epoch = 2 batches per model).
 
-  python src/smoke_test.py                         about 10 s on a 2-core CPU: data -> upstream -> export -> d0, d2, d2_cdrop,
+  python src/smoke_test.py                         about 15 s on a 2-core CPU: data -> upstream -> export -> d0, d2, d2_cdrop,
                                                    d3_anchor -> evaluation (ensembles, swap, ODE sweep) -> horizon hook ->
-                                                   aggregate -> multi-seed summary -> figures; add --device cuda / --amp bf16
+                                                   aggregate -> multi-seed summary -> figures -> the evaluation stages once
+                                                   more on the validation years (eval_split=val); checkpoint selection is
+                                                   checked along the way; add --device cuda / --amp bf16
   python src/smoke_test.py --full                  the same with every decoder variant and every evaluation job (about 3x longer)
   python src/smoke_test.py --audit                 shape + device-placement audit of the L4-size models on torch's shape-only
                                                    "meta" device: no data, no arithmetic, runs without a GPU.  Any tensor
@@ -27,20 +29,22 @@ if not _has("--work") and "PJ_WORK" not in os.environ:
     TMP = tempfile.mkdtemp(prefix="pintjepa_smoke_")
     sys.argv += ["--work", TMP]
 if "--era5-format" in OPT:
-    sys.argv += ["--set", "data=era5", "--set", "p_year=365.25", "--set", "era5_first=2001", "--set", "era5_train_end=2003", "--set", "era5_val_end=2004", "--set", "era5_last=2007"]
+    sys.argv += ["--set", "data=era5", "--set", "p_year=365.25", "--set", "era5_first=2001", "--set", "era5_train_end=2003", "--set", "era5_val_end=2005", "--set", "era5_last=2008"]
 
 import numpy as np
 import torch
-from config import C, mkdirs, banner, amp_ctx
+from config import C, mkdirs, banner, amp_ctx, set_eval_split
 
 T0 = time.time()
 if "--full" in OPT:
     SMOKE_DECODERS = ["d0", "d1", "d2", "conly", "d2_corr", "d2_cdrop", "d3_anchor", "d3_anchor_iid", "d3_anchor_nophys", "d2cn", "planb"]   # d0 first: it is the anchor of d3
     SMOKE_JOBS = ["clim", "climens", "persist", "d0lite", "d0", "d1", "zonly", "d2", "conly", "d2_corr", "d2_cdrop", "d2_cdrop_noctx", "d3_anchor", "d3_anchor_noctx", "d3_anchor_iid",
-                  "d3_anchor_nophys", "d2cn", "planb", "d2@euler2", "swap_d0", "swap_d2", "swap_d3_anchor", "swap_planb", "jsweep_d1", "jsweep_d2", "jsweep_d2_corr", "jsweep_d3_anchor", "latency"]
+                  "d3_anchor_nophys", "d2cn", "planb", "d2@euler2", "swap_d0", "swap_d2", "swap_d3_anchor", "swap_d3_anchor_nophys", "swap_planb", "jsweep_d1", "jsweep_d2", "jsweep_conly",
+                  "jsweep_d2_corr", "jsweep_d3_anchor", "jsweep_d3_anchor_nophys", "latency"]
 else:
     SMOKE_DECODERS = ["d0", "d2", "d2_cdrop", "d3_anchor"]
     SMOKE_JOBS = ["clim", "climens", "d0", "d2", "d2_cdrop", "d3_anchor", "d3_anchor_noctx", "d2@euler2", "swap_d3_anchor", "jsweep_d3_anchor"]
+VAL_JOBS = ["clim", "climens", "d0", "d2", "d3_anchor", "swap_d2", "jsweep_d3_anchor"]      # evaluation on the validation years (eval_split=val)
 
 
 @contextlib.contextmanager
@@ -61,18 +65,20 @@ def stage(name):
 
 
 def write_dummy_era5():
-    """Dummy fields in the ERA5 cache format with real dates 2001-01-01 ... 2007-12-31 (one leap year)."""
+    """Dummy fields in the ERA5 cache format with real dates 2001-01-01 ... 2008-12-31 (two leap years; 3 / 2 / 3 years)."""
     import datagen
     from data import save_era5
     assert os.path.abspath(C.dir_data).startswith(os.path.abspath(C.work) + os.sep), "the dummy ERA5 file must never be written into the real data cache"
     os.makedirs(C.dir_data, exist_ok=True)
-    dates = np.arange("2001-01-01", "2008-01-01", dtype="datetime64[D]")
+    dates = np.arange("2001-01-01", "2009-01-01", dtype="datetime64[D]")
     T, U, V, _ = datagen.dummy(len(dates), 365.25)
     save_era5(C.era5_file, T, U, V, dates, source="smoke-test dummy data", synthetic=True)      # synthetic=True: skip the real-geography checks
 
 
 def run_smoke():
+    import json
     import sphere as sp, data, upstream as U, export_latents, train_decoder as TD, run_eval, aggregate, aggregate_seeds, eval_horizons, make_figures, digest
+    import selection as SEL
     from data import Prep, DeviceData, calendar
     from physics import Physics
     from decoders import block_to_days, sphere_prior_operator, FlowDecoder, L_BLK, N_BLK
@@ -89,6 +95,48 @@ def run_smoke():
         mult = np.full(G.shape[0], 2.0); mult[0] = mult[-1] = 1.0
         var = (mult[:, None] * (G ** 2).sum(-1)).sum(0) / sp.W
         assert np.abs(var - 1).max() < 1e-9, f"spherical prior variance {var.min()} ... {var.max()}"
+
+    with stage("checkpoint selection: best / last, files, record"):
+        tmp = os.path.join(C.work, "selection_test"); os.makedirs(tmp, exist_ok=True)
+        lin = torch.nn.Linear(2, 1)
+        w_at = {}
+        def run(vals, rule):                                    # offer the weights of steps 0.. with these validation losses, then finish
+            b = SEL.Best()
+            for st, v in enumerate(vals):
+                with torch.no_grad():
+                    lin.weight.fill_(float(st))
+                w_at[st] = float(st)
+                b.offer(st, v, lin)
+            with contextlib.redirect_stdout(io.StringIO()):
+                rec = SEL.finish(tmp, lin, b, len(vals) - 1, vals[-1], "validation loss", "test", rule=rule, drop=(os.path.join(tmp, "ckpt.pt"),))
+            got = float(torch.load(os.path.join(tmp, "model.pt"))["weight"][0, 0])
+            return rec, got, os.path.exists(os.path.join(tmp, "model_last.pt"))
+        open(os.path.join(tmp, "ckpt.pt"), "w").write("x")
+        rec, got, has_last = run([3.0, 1.0, 2.0], "best")                                    # minimum in the middle
+        assert (rec["selected_step"], rec["best_step"], rec["last_step"], got, has_last) == (1, 1, 2, 1.0, True) and rec["selected_val"] == 1.0 and rec["last_val"] == 2.0
+        assert not os.path.exists(os.path.join(tmp, "ckpt.pt")), "the crash-insurance checkpoint must be removed after a finished run"
+        assert float(torch.load(os.path.join(tmp, "model_last.pt"))["weight"][0, 0]) == 2.0, "model_last.pt must hold the final-step weights"
+        rec, got, has_last = run([3.0, 1.0, 2.0], "last")                                    # select=last keeps the final step and records the best
+        assert (rec["selected_step"], rec["best_step"], got, has_last) == (2, 1, 2.0, False)
+        rec, got, has_last = run([3.0, 2.0, 1.0], "best")                                    # best is the final step: one file
+        assert (rec["selected_step"], got, has_last) == (2, 2.0, False)
+        rec, got, has_last = run([1.0, 1.0, float("nan")], "best")                           # ties keep the earlier check; NaN is never selected
+        assert (rec["selected_step"], got, has_last, rec["last_val"], rec["first_candidate_step"]) == (0, 0.0, True, None, 0)
+        # the same with the real upstream module: the kept copy must not follow later updates, and both files must load back
+        up = U.PintJepa(); b = SEL.Best()
+        w0 = {k: v.clone() for k, v in up.state_dict().items()}
+        b.offer(5, 1.0, up, stage=3)
+        with torch.no_grad():
+            for p in up.parameters():
+                p.add_(1.0)
+        assert not b.offer(9, 2.0, up, stage=3) and b.first == 5
+        with contextlib.redirect_stdout(io.StringIO()):
+            rec = SEL.finish(tmp, up, b, 9, 2.0, "validation data loss", "test", rule="best")
+        chk = U.PintJepa(); chk.load_state_dict(torch.load(os.path.join(tmp, "model.pt"), map_location="cpu"))
+        assert rec["selected_step"] == 5 and all(torch.equal(v, w0[k]) for k, v in chk.state_dict().items()), "model.pt must hold the weights of the selected step"
+        chk.load_state_dict(torch.load(os.path.join(tmp, "model_last.pt"), map_location="cpu"))
+        assert all(torch.equal(v, up.state_dict()[k]) for k, v in chk.state_dict().items()) and not torch.equal(chk.enc.proj.weight, w0["enc.proj.weight"])
+        shutil.rmtree(tmp)
 
     with stage("data pipeline (tiny dummy data, train-only stats)"):
         if "--era5-format" in OPT:
@@ -137,14 +185,54 @@ def run_smoke():
             U.losses(model, phys, U.batch_from(dd, phys, t0, K1), dict(d=1, season=1, t=0, s=0, st=0, mh=0), K1)
         print(f"inverse-transform max abs err {err:.1e}; grad norms {gn}")
 
-    with stage(f"upstream training: 1 epoch = {C.up_steps} batches"):
+    def check_run(run, crit):
+        """Files and selection record of a finished training run."""
+        out = os.path.join(C.dir_runs, run)
+        cfg, log = json.load(open(os.path.join(out, "config.json"))), json.load(open(os.path.join(out, "log.json")))
+        sel = cfg["selection"]
+        assert sel["rule"] == C.select and sel["criterion"] == crit and sel["last_step"] == cfg["steps"] - 1 and 0 <= sel["selected_step"] <= sel["last_step"], sel
+        assert os.path.exists(os.path.join(out, "model.pt")) and not os.path.exists(os.path.join(out, "ckpt.pt"))
+        assert os.path.exists(os.path.join(out, "model_last.pt")) == (sel["selected_step"] != sel["last_step"]), "model_last.pt exists exactly when model.pt is not the final step"
+        assert "val" in log[-1] and ("trn" in log[-1]) == (C.gap_n > 0), "every run validates at its final step (and scores the training subset when gap_n > 0)"
+        # the weights in model.pt must reproduce the validation loss recorded for the selected step (and model_last.pt the final one)
+        def val_of(fname):
+            if run == "upstream":
+                m = U.PintJepa(); m.load_state_dict(torch.load(os.path.join(out, fname), map_location="cpu"))
+                return U.validate(m.to(d), phys, dd, prep)["data"]
+            va = TD.FrozenData(prep, dd, phys, "val")
+            if TD.resolve(run)[1].get("anchor"):
+                va.attach_d0(TD.load_decoder("d0", prep))
+            m = TD.build_model(run, prep)
+            m.load_state_dict({k: v for k, v in torch.load(os.path.join(out, fname), map_location="cpu").items() if k not in ("klat", "klon", "G")})
+            return TD.make_val(run, prep, phys, va)[0](m.to(d))
+        tol = 2e-2 if C.amp == "bf16" else 1e-5
+        assert abs(val_of("model.pt") - sel["selected_val"]) <= tol * max(1.0, abs(sel["selected_val"])), f"{run}: model.pt does not reproduce the selected validation loss"
+        if sel["selected_step"] != sel["last_step"]:
+            assert abs(val_of("model_last.pt") - sel["last_val"]) <= tol * max(1.0, abs(sel["last_val"])), f"{run}: model_last.pt does not reproduce the final validation loss"
+        return sel
+
+    with stage(f"upstream training: 1 epoch = {C.up_steps} batches, selection"):
         U.train()
+        sel = check_run("upstream", "validation data loss")
+        assert sel["val_windows"] == U.n_windows(prep, "val") and sel["candidates_from_stage"] == C.up_best_stage
 
-    with stage("freeze + export latents (rank diagnostics)"):
+    with stage("freeze + export latents (rank diagnostics, latent error by split)"):
         export_latents.main()
+        lh = json.load(open(os.path.join(C.dir_frozen, "latent_health.json")))
+        le = lh["latent_error"]
+        assert all(len(le[k]["jepa_mse_by_lead"]) == K and len(le[k]["T_mse_by_lead"]) == K and le[k]["n_inits"] > 0 for k in ("train", "val", "test"))
+        assert lh["jepa_mse_by_lead_test"] == le["test"]["jepa_mse_by_lead"] and set(le["val_over_train"]) == set(C.bins)
+        assert all(np.isfinite(v) for k in ("train", "val", "test") for v in le[k]["jepa_mse_by_lead"] + le[k]["data_mse_by_lead"])
+        assert len(np.load(os.path.join(C.dir_frozen, "t0_val.npy"))) == len(prep.windows("val", C.val_stride)), "validation latents: every val_stride-th init"
+        # the validation `data` loss of the selected upstream, recomputed from the per-lead errors of all validation windows
+        le_all = export_latents.latent_error(U.load_upstream(), dd, prep, prep.windows("val"), C.export_bs)
+        v_all = U.validate(U.load_upstream(), phys, dd, prep, n=0)
+        assert abs(np.mean(le_all["data_mse_by_lead"]) - v_all["data"]) < 1e-4 * max(1.0, v_all["data"]), "latent_error and validate disagree on the data loss"
+        assert abs(np.mean(le_all["jepa_mse_by_lead"]) - v_all["jepa"]) < 1e-4 * max(1.0, v_all["jepa"]), "latent_error and validate disagree on the latent error"
 
-    with stage("decoder d0 (anchor)   1 epoch = 2 batches"):
+    with stage("decoder d0 (anchor)   1 epoch = 2 batches, selection"):
         TD.train("d0")
+        check_run("d0", "validation data MSE")
 
     with stage("decoders: shapes, units, precision, anchor, dropout, solvers"):
         tr = TD.FrozenData(prep, dd, phys, "train")
@@ -205,6 +293,16 @@ def run_smoke():
     for name in SMOKE_DECODERS[1:]:
         with stage(f"decoder {name:<14s} 1 epoch = {C.dec_steps} batches"):
             TD.train(name)
+            check_run(name, "validation flow-matching loss")
+    with stage("decoder validation: fixed blocks, fixed noise, train subset"):
+        va = TD.FrozenData(prep, dd, phys, "val")
+        m2 = TD.load_decoder("d2", prep)
+        vl, nv = TD.make_val("d2", prep, phys, va)
+        assert nv == min(C.dec_val_n or va.n * N_BLK, va.n * N_BLK) and vl(m2) == vl(m2), "the validation loss must be deterministic"
+        vl_all, n_all = TD.make_val("d2", prep, phys, va, n=0)
+        assert n_all == va.n * N_BLK and np.isfinite(vl_all(m2))
+        tl, nt = TD.make_val("d2", prep, phys, tr, n=C.gap_n, seed=321)
+        assert nt == min(C.gap_n, tr.n * N_BLK) and np.isfinite(tl(m2))
 
     with stage("evaluation: references, ensembles, swaps, ODE sweeps"):
         es = EvalSet(prep, device=d)
@@ -226,7 +324,38 @@ def run_smoke():
         for f in ("metrics.json", "exp1_block_flow_overview.png", "exp2_exp3_hypotheses.png", "horizons.json", "horizons.md"):
             assert os.path.getsize(os.path.join(C.dir_res, f)) > 500, f
         assert os.path.getsize(os.path.join(C.dir_multi, "summary.md")) > 200
-    return st["tier"], n_eval
+        Mt = json.load(open(os.path.join(C.dir_res, "metrics.json")))
+        assert Mt["eval_split"] == "test" and Mt["upstream"]["selection"]["rule"] == C.select and all(v["selection"] for v in Mt["decoder_training"].values())
+
+    with stage("evaluation on the validation years (eval_split=val)"):
+        test_dir, test_multi = C.dir_res, C.dir_multi
+        listing = lambda: sorted((os.path.join(r, f), os.path.getmtime(os.path.join(r, f))) for d_ in (test_dir, test_multi) for r, _, fs in os.walk(d_) for f in fs)
+        before = listing()
+        set_eval_split(C, "val")
+        try:
+            mkdirs()
+            assert C.dir_res.endswith("results_val") and C.dir_raw.startswith(C.dir_res) and C.dir_multi.endswith("results_multiseed_val")
+            ev = EvalSet(prep, device=d)
+            a, b = prep.stats["splits"]["val"]
+            assert ev.split == "val" and ev.n > 0 and ev.t_all.min() >= a and ev.t_all.max() < b, "validation forecasts must verify inside the validation years"
+            assert len(set(ev.year.tolist())) >= 2, "date-aligned validation inits need at least two validation years"
+            for job in VAL_JOBS:
+                run_eval.run_job(ev, job)
+            hv = eval_horizons.main(verbose=False)
+            assert hv["eval_split"] == "val" and hv["split_days"] == [a, b]
+            aggregate.main(); aggregate_seeds.main([C.seed]); make_figures.main()
+            with open(os.path.join(C.dir_res, "digest.txt"), "w") as fh, contextlib.redirect_stdout(fh):
+                digest.main()
+            Mv = json.load(open(os.path.join(C.dir_res, "metrics.json")))
+            assert Mv["eval_split"] == "val" and Mv["exp1"]["n_forecasts"] == ev.n and "swap_d2" in Mv["exp3"]
+            txt = open(os.path.join(C.dir_res, "digest.txt")).read()
+            assert "EVALUATION SPLIT: validation years" in txt and "  val " in txt and "  test " not in txt, "the digest of a validation run prints train and validation latent errors only"
+            assert "validation forecasts" in open(os.path.join(C.dir_multi, "summary.md")).read()
+            n_val_eval = ev.n
+        finally:
+            set_eval_split(C, "test")
+        assert listing() == before, "the validation evaluation must not touch the test-year results"
+    return st["tier"], n_eval, n_val_eval
 
 
 def fake_prep(n_years=6, n_train=4):
@@ -289,7 +418,7 @@ def run_audit():
             for frac in (0.0, 0.95):                              # without and with scheduled sampling
                 total, rec = step(frac)
                 total.backward()
-            TD.make_val(name, prep, phys, tr)(m)
+            TD.make_val(name, prep, phys, tr)[0](m)                 # validation protocol (v3: chunks of fixed blocks)
             Zr, Sr = tr.latents(rows); t0r = dd.idx(tr.t0[rows])
             if cfg["kind"] == "flow":
                 anchor = tr.d0.forecast(Zr, Sr, t0r) if m.anchor else None
@@ -310,9 +439,9 @@ if __name__ == "__main__":
             print(f"AUDIT PASSED in {time.time() - T0:.1f} s  --  upstream {n_up / 1e6:.2f} M params; decoders " + ", ".join(f"{k} {v / 1e6:.2f} M" for k, v in n_dec.items()))
         else:
             banner("smoke")
-            tier, n_eval = run_smoke()
-            print(f"SMOKE TEST PASSED in {time.time() - T0:.1f} s  (device={C.device}, amp={C.amp}, solver={C.ode_solver} J={C.j_steps}, data tier={tier}, "
-                  f"{len(SMOKE_DECODERS)} decoders, {len(SMOKE_JOBS)} evaluation jobs on {n_eval} forecasts, zero errors)")
+            tier, n_eval, n_val_eval = run_smoke()
+            print(f"SMOKE TEST PASSED in {time.time() - T0:.1f} s  (device={C.device}, amp={C.amp}, solver={C.ode_solver} J={C.j_steps}, select={C.select}, data tier={tier}, "
+                  f"{len(SMOKE_DECODERS)} decoders, {len(SMOKE_JOBS)} evaluation jobs on {n_eval} test forecasts + {len(VAL_JOBS)} on {n_val_eval} validation forecasts, zero errors)")
         ok = True
     finally:
         if TMP and "--keep" not in OPT:

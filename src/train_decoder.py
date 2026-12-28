@@ -22,6 +22,11 @@ Exposure-bias mitigation for conditioned models: scheduled sampling (generated c
 plus small Gaussian noise on the context.
 Plan-B (note Section 6C, off by default): cross-year same-date difference supervision on terminal samples sharing noise.
 
+Checkpoint selection (v3): every 5 x log_every steps the EMA weights are scored on a fixed set of `dec_val_n` validation
+blocks (D0: data MSE; flow decoders: flow-matching loss with fixed noise and stratified flow times) and, with the same
+protocol, on `gap_n` training blocks (logged as "trn": in-sample latents versus the out-of-sample ones of "val").  With
+select=best, model.pt is the check with the lowest validation loss; with select=last it is the final step (selection.py).
+
 Data flow: the frozen latents Z and the frozen seasonal branch S are memory-mapped float16 files on disk; every other
 quantity of a batch is assembled by indexing tensors that live on the compute device.
 """
@@ -34,6 +39,7 @@ from config import C, num, mkdirs, banner, script_args
 from data import Prep, DeviceData
 from physics import Physics
 from decoders import D0Decoder, FlowDecoder, block_to_days, n_params, L_BLK, N_BLK
+from selection import Best, finish
 
 CFG = dict(
     d0=dict(kind="det"),
@@ -278,33 +284,47 @@ def make_stepper(tag, prep, phys, tr, seed=0):
     return model, (step_det if det else step_flow)
 
 
-def make_val(tag, prep, phys, va):
-    """Fixed validation batch -> val_loss(model): data MSE for D0, flow-matching loss for the flow decoders."""
-    (_, cfg), d, nv = resolve(tag), C.device, C.dec_val_n
-    anc = cfg.get("anchor", False)
-    vrng = np.random.default_rng(123)
-    vb = va.block_batch(vrng.integers(0, va.n, nv), vrng.integers(0, N_BLK, nv), anc)
-    v_noise = torch.randn(nv, 3 * L_BLK, sp.H, sp.W, generator=torch.Generator().manual_seed(1)).to(d)
-    v_rho = torch.rand(nv, generator=torch.Generator().manual_seed(2)).to(d)
+def make_val(tag, prep, phys, data, n=None, seed=123):
+    """-> (val_loss(model), number of blocks).  val_loss scores a model on a FIXED set of blocks of `data` (a FrozenData split),
+    identical at every call: data MSE for D0; flow-matching loss with fixed noise and stratified flow times for the flow
+    decoders.  The blocks are drawn once, without replacement, from all (init, block) pairs: n of them (default: config
+    dec_val_n), or every block for n = 0."""
+    (_, cfg), d = resolve(tag), C.device
+    anc, det = cfg.get("anchor", False), cfg["kind"] == "det"
+    tot = data.n * N_BLK
+    n = C.dec_val_n if n is None else n
+    n = tot if not n else min(n, tot)
+    vrng = np.random.default_rng(seed)
+    pick = np.sort(vrng.choice(tot, n, replace=False))
+    v_idx, v_blk = pick // N_BLK, pick % N_BLK
+    v_rho = ((np.arange(n) + vrng.random(n)) / n)[vrng.permutation(n)].astype(np.float32)        # one flow time per stratum of (0, 1)
     wlat = torch.tensor((sp.coslat + 0.2) / (sp.coslat + 0.2).mean(), dtype=torch.float32, device=d)[:, None]
     ar = torch.arange(L_BLK, device=d)
+    bs = C.d0_bs if det else C.dec_bs
 
     @torch.no_grad()
     def val_loss(m):
         m.eval()
-        if cfg["kind"] == "det":
-            yh = m(vb["z"].flatten(0, 1), vb["S"].flatten(0, 1), (vb["blk"][:, None] * L_BLK + 1 + ar).flatten(), (vb["t_first"][:, None] + ar).flatten())
-            v = (((yh.reshape(nv, L_BLK, 3, sp.H, sp.W) - block_to_days(vb["Y"])) ** 2) * phys.area1).mean()
-        else:
-            cm = torch.ones(nv, device=d) if cfg["c_rule"] == "all" else (vb["blk"] == 0).float()
-            Yt = vb["Y"] - vb["A"] if anc else vb["Y"]
-            Cc = vb["C"] - vb["A_prev"] if anc else vb["C"]
-            vn = m.prior_noise(v_noise)
-            x = v_rho[:, None, None, None] * Yt + (1 - v_rho[:, None, None, None]) * vn
-            v = (((m.velocity(x, v_rho, vb["z"], vb["S"], Cc, cm, vb["blk"], vb["t_first"], vb["A"] if anc else None) - (Yt - vn)) ** 2) * wlat).mean()
+        g = torch.Generator().manual_seed(1)                                                  # the same noise at every call
+        total = 0.0
+        for a in range(0, n, bs):
+            vb = data.block_batch(v_idx[a:a + bs], v_blk[a:a + bs], anc)
+            nb = len(v_idx[a:a + bs])
+            if det:
+                yh = m(vb["z"].flatten(0, 1), vb["S"].flatten(0, 1), (vb["blk"][:, None] * L_BLK + 1 + ar).flatten(), (vb["t_first"][:, None] + ar).flatten())
+                v = (((yh.reshape(nb, L_BLK, 3, sp.H, sp.W) - block_to_days(vb["Y"])) ** 2) * phys.area1).mean()
+            else:
+                rho = torch.as_tensor(v_rho[a:a + bs], device=d)
+                cm = torch.ones(nb, device=d) if cfg["c_rule"] == "all" else (vb["blk"] == 0).float()
+                Yt = vb["Y"] - vb["A"] if anc else vb["Y"]
+                Cc = vb["C"] - vb["A_prev"] if anc else vb["C"]
+                vn = m.prior_noise(torch.randn(nb, 3 * L_BLK, sp.H, sp.W, generator=g).to(d))
+                x = rho[:, None, None, None] * Yt + (1 - rho[:, None, None, None]) * vn
+                v = (((m.velocity(x, rho, vb["z"], vb["S"], Cc, cm, vb["blk"], vb["t_first"], vb["A"] if anc else None) - (Yt - vn)) ** 2) * wlat).mean()
+            total += num(v) * nb / n
         m.train()
-        return num(v)
-    return val_loss
+        return total
+    return val_loss, n
 
 
 def train(tag, steps=None):
@@ -319,7 +339,8 @@ def train(tag, steps=None):
         d0 = load_decoder("d0", prep)                                                 # frozen anchor
         tr.attach_d0(d0); va.attach_d0(d0)
     model, step_fn = make_stepper(tag, prep, phys, tr, seed)
-    val_loss = make_val(tag, prep, phys, va)
+    val_loss, n_val = make_val(tag, prep, phys, va)
+    trn_loss, n_gap = make_val(tag, prep, phys, tr, n=C.gap_n, seed=321) if C.gap_n else (None, 0)   # same protocol, in-sample latents
     ema = copy.deepcopy(model)
     for p in ema.parameters():
         p.requires_grad_(False)
@@ -327,7 +348,11 @@ def train(tag, steps=None):
     flow = cfg["kind"] == "flow"
     print(f"[{tag}] params {n_params(model):,}  train inits {tr.n}  val inits {va.n}  steps {steps}  batch {C.dec_bs if flow else C.d0_bs}"
           + (f"  prior {model.prior}  training-time sampler {C.ode_solver} J={C.j_train}  context dropout {getattr(C, cfg['p_drop']) if cfg.get('p_drop') else 0.0}" if flow else ""), flush=True)
-    log, t_start = [], time.time()
+    crit = "validation flow-matching loss" if flow else "validation data MSE"
+    print(f"[{tag}] validation every {5 * C.log_every} steps on {n_val} validation blocks" + (f" and {n_gap} training blocks (trn)" if n_gap else "") +
+          f";  select={C.select}" + (f" (lowest {crit})" if C.select == "best" else " (final step)"), flush=True)
+    log, best, t_start = [], Best(), time.time()
+    f_ckpt = os.path.join(out, "ckpt.pt")
     for step in range(steps):
         cur_lr = lr * min(1.0, (step + 1) / warm) * (0.06 + 0.94 * 0.5 * (1 + math.cos(math.pi * step / steps)))
         for g in opt.param_groups:
@@ -348,13 +373,16 @@ def train(tag, steps=None):
                 raise SystemExit(f"[{tag}] non-finite loss at step {step}: {rec}")
             if step % (5 * C.log_every) == 0 or step == steps - 1:
                 rec["val"] = val_loss(ema)
-                torch.save(ema.state_dict(), os.path.join(out, "ckpt.pt"))         # crash insurance; model.pt is written only at the end
+                if trn_loss is not None:
+                    rec["trn"] = trn_loss(ema)
+                best.offer(step, rec["val"], ema)
+                torch.save(ema.state_dict(), f_ckpt)                               # crash insurance; model.pt is written only at the end
             log.append(rec)
             eta = (time.time() - t_start) / (step + 1) * (steps - step - 1) / 60
             print(f"[{tag}] " + json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in rec.items()}) + f"  eta {eta:.1f} min", flush=True)
-    torch.save(ema.state_dict(), os.path.join(out, "model.pt"))
+    sel = finish(out, ema, best, steps - 1, log[-1]["val"], crit, tag, drop=(f_ckpt,), val_blocks=n_val)
     json.dump(log, open(os.path.join(out, "log.json"), "w"))
-    json.dump(dict(config=C.public(), variant=name, decoder=cfg, seed=seed, steps=steps), open(os.path.join(out, "config.json"), "w"), indent=1)
+    json.dump(dict(config=C.public(), variant=name, decoder=cfg, seed=seed, steps=steps, selection=sel), open(os.path.join(out, "config.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":

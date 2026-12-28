@@ -183,7 +183,7 @@ def fig2(M, out):
     ax.set_xticks([0, 1]); ax.set_xticklabels([g[3] for g in groups]); ax.set_ylabel("T2m RMSE relative to climatology (lower is better)")
     ax.set_ylim(0, top + 0.50); ax.set_xlim(-0.55, 1.55); ax.grid(axis="x", visible=False)
     ax.legend(loc="upper left", fontsize=8.5, ncol=1)
-    title(ax, "Hypothesis 01  Which pathway carries which horizon?", f"same test cases, M = {Me}; whiskers: 95% block-bootstrap intervals")
+    title(ax, "Hypothesis 01  Which pathway carries which horizon?", f"same {C.split_label} cases, M = {Me}; whiskers: 95% block-bootstrap intervals")
     # ---- right top: latent swap ----
     ax = fig.add_subplot(gs[0, 1]); lead = np.arange(1, K + 1)
     sw_series = [j for j in ("d0", "d2", "d3_anchor", "planb") if e3.get(f"swap_{j}") is not None]
